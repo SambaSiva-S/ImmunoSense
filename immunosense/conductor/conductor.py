@@ -31,7 +31,10 @@ from immunosense.adapters.base import AdapterResult
 from immunosense.conductor.decision.decision_maker import Decision, DecisionMaker
 from immunosense.conductor.fusion.corroboration import Corroboration
 from immunosense.conductor.fusion.risk_engine import RiskEngine
-from immunosense.conductor.fusion.statistical_fusion import StatisticalFusion
+from immunosense.conductor.fusion.statistical_fusion import (
+    StatisticalFusion,
+    has_flare_evidence,
+)
 from immunosense.conductor.quality.confidence import (
     ConfidenceAggregator,
     ConfidenceResult,
@@ -196,6 +199,8 @@ class Conductor:
 
             poll = getattr(adapter.agent, "poll_frequency", "daily")
             quality = self.scorer.score(result, agent_data, poll, bucket.end)
+            if result.ok and not has_flare_evidence(result.output):
+                quality.quality = 0.0  # nothing to score, so no confidence either
             report.agent_quality[agent_id] = quality
             qualities.append(quality)
 

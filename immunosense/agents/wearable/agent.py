@@ -28,6 +28,7 @@ from typing import Optional
 import numpy as np
 
 from immunosense.agents.base import AgentOutput, BaseAgent
+from immunosense.agents.common.flare_signal import wearable_signal
 from immunosense.agents.common.trackers import RobustBaselineTracker
 from immunosense.agents.wearable.alerts import (
     evaluate_composite_alerts,
@@ -161,6 +162,9 @@ class WearableAgent(BaseAgent):
                 data={
                     "reading": reading,
                     "physiological_states": states,
+                    "flare_signal": wearable_signal(
+                        reading, all_alerts, has_baseline=self.tracker.n_readings >= 3,
+                    ),
                     "feature_names": FEATURE_NAMES,
                     "rules_version": self.rules_version,
                     "agent_version": self.agent_version,

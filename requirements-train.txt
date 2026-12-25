@@ -1,0 +1,10 @@
+# Extra packages for training models and running the full test suite.
+# Install the small CPU build of PyTorch first:
+#   pip install torch --index-url https://download.pytorch.org/whl/cpu
+-c requirements.txt
+torch>=2.0
+xgboost>=2.0
+shap>=0.43
+openpyxl>=3.1
+pytest>=8
+python-dotenv>=1.0

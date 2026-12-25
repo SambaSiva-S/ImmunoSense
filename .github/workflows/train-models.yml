@@ -1,0 +1,50 @@
+name: Train and publish models
+
+# Runs when the training code or data changes on main, or by hand from the Actions tab.
+# No schedule: the training data is fixed, so retraining on a timer changes nothing.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "immunosense/agents/biomarker/**"
+      - "ml/**"
+      - "data/**"
+      - "requirements*.txt"
+
+permissions:
+  contents: read
+
+concurrency: train-models
+
+jobs:
+  train:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      HF_TOKEN: ${{ secrets.HF_TOKEN }}
+      XLSX: data/rheumatic/Rheumatic and Autoimmune Disease Dataset.xlsx
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Install
+        run: |
+          pip install -r requirements.txt
+          pip install torch --index-url https://download.pytorch.org/whl/cpu
+          pip install -r requirements-train.txt
+      - name: Use the NHANES 2021-2023 files in this repo
+        # The training code looks for the 2017-2020 file names and would download them.
+        run: for f in HSCRP DEMO BMX CBC; do cp "data/nhanes/${f}_L.XPT" "data/nhanes/P_${f}.XPT"; done
+      - name: Train
+        run: python -m immunosense.agents.biomarker.train --rheumatic-xlsx "$XLSX"
+      - name: Quality gate
+        run: python -m ml.evaluate_models --rheumatic-xlsx "$XLSX"
+      - name: Not publishing
+        if: env.HF_TOKEN == ''
+        run: echo "::warning::Models passed, but were not published because the HF_TOKEN secret is not set."
+      - name: Publish to Hugging Face
+        if: env.HF_TOKEN != '' && github.ref == 'refs/heads/main'
+        run: python -m ml.publish_models --repo siverse/immunosense-models

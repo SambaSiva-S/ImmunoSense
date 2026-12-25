@@ -1,0 +1,45 @@
+name: Update database
+
+# Always started by a person, from the Actions tab. "check" changes nothing.
+# If a pull request adds a migration, run "apply" on that branch BEFORE merging:
+# merging deploys the new code, which needs the new columns. Only add things in
+# migrations, so the code that is still live keeps working.
+# Add DATABASE_URL (Supabase pooler, owner role) as a secret on the "production"
+# environment, and turn on "Required reviewers" there.
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: "check = show what would change, apply = change the live database"
+        type: choice
+        options: [check, apply]
+        default: check
+
+permissions:
+  contents: read
+
+concurrency: migrate-database
+
+jobs:
+  migrate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: production
+    env:
+      DATABASE_URL: ${{ secrets.DATABASE_URL }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements.txt
+      - name: Secret is set
+        run: test -n "$DATABASE_URL" || (echo "Add the DATABASE_URL secret first." && exit 1)
+      - name: Where the database is now
+        run: python -m alembic current --verbose && python -m alembic history --indicate-current
+      - name: Apply
+        if: inputs.action == 'apply'
+        run: |
+          python -m alembic upgrade head
+          python -m alembic check

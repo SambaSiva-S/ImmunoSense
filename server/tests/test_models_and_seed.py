@@ -89,7 +89,7 @@ class TestPHIMarking:
 class TestSeeder:
     def test_seed_reference_data(self, session_factory):
         summary = seed_reference_data(session_factory)
-        assert summary["calibration_version"] == "lr-v1"
+        assert summary["calibration_version"] == "lr-v2"
         assert summary["lr_rows"] == 5      # 5 agents
         assert 6 <= summary["pattern_rows"] <= 8  # 6-8 patterns
 

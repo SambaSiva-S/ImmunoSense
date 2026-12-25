@@ -10,6 +10,8 @@ canonical (cm, kg); BMI is derived at evaluation time, never stored.
 from alembic import op
 import sqlalchemy as sa
 
+from server.db.migrations.helpers import add_column_if_missing
+
 
 revision = "a1b2c3d4e5f6"
 down_revision = "bb6b63ad1b79"
@@ -23,9 +25,9 @@ def upgrade() -> None:
     bind = op.get_bind()
     # On SQLite (tests) there are no named schemas; pass schema=None there.
     schema = SCHEMA if bind.dialect.name != "sqlite" else None
-    op.add_column("profiles", sa.Column("sex", sa.Integer(), nullable=True), schema=schema)
-    op.add_column("profiles", sa.Column("height_cm", sa.Float(), nullable=True), schema=schema)
-    op.add_column("profiles", sa.Column("weight_kg", sa.Float(), nullable=True), schema=schema)
+    add_column_if_missing("profiles", sa.Column("sex", sa.Integer(), nullable=True), schema=schema)
+    add_column_if_missing("profiles", sa.Column("height_cm", sa.Float(), nullable=True), schema=schema)
+    add_column_if_missing("profiles", sa.Column("weight_kg", sa.Float(), nullable=True), schema=schema)
 
 
 def downgrade() -> None:

@@ -33,7 +33,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Optional
 
-CALIBRATION_VERSION = "lr-v1"
+CALIBRATION_VERSION = "lr-v2"
 
 # Baseline prior probability of an imminent flare in any given 6h bucket,
 # absent any agent signal. Deliberately low (flares are not the common case).
@@ -112,7 +112,11 @@ _LR_TABLE_V1 = {
 # Registry of all calibration versions (Auto-Research appends new ones later).
 _VERSIONS = {
     "lr-v1": _LR_TABLE_V1,
+    # Same ratios as v1. v2 slides between them instead of jumping at a cut-off,
+    # and reads the signal each agent computes for itself.
+    "lr-v2": _LR_TABLE_V1,
 }
+_SLIDING_VERSIONS = {"lr-v2"}
 
 
 @dataclass
@@ -122,6 +126,7 @@ class CalibrationTable:
     version: str
     baseline_prior: float
     table: dict = field(default_factory=dict)
+    sliding: bool = False  # interpolate the LR between cut-offs (v2 onward)
 
     def get(self, agent_id: str) -> Optional[AgentLR]:
         return self.table.get(agent_id)
@@ -149,4 +154,5 @@ def load_calibration(version: str = CALIBRATION_VERSION) -> CalibrationTable:
         version=version,
         baseline_prior=DEFAULT_BASELINE_FLARE_PRIOR,
         table=dict(_VERSIONS[version]),
+        sliding=version in _SLIDING_VERSIONS,
     )

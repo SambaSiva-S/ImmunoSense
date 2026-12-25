@@ -230,6 +230,10 @@ class DietaryAgent(BaseAgent):
             agent_id=self.agent_id,
             timestamp=datetime.now(timezone.utc),
             data={
+                # Not scored yet: DII uses absolute daily intake, so a day with only
+                # some meals logged always looks pro-inflammatory. Needs the
+                # energy-adjusted index (per 1000 kcal) first.
+                "flare_signal": None,
                 "patient_id": self.patient_id,
                 "date": rollup.date,
                 "rollup_summary": {
