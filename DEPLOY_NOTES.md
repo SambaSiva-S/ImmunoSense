@@ -26,15 +26,13 @@ Checked, and PASSING:
       the warning below about DATABASE_URL
 
 Watch-outs (not blockers, but know them):
-- [!] **torch is ~800MB-2GB.** It's required (biomarker imports it at load). On
-      Render's FREE tier this may exceed memory at build/boot. If deploy fails with
-      OOM/disk -> upgrade to **Starter ($7/mo)**. (Confirmed big: it filled the
-      build sandbox's disk here.)
+- [x] PyTorch is only installed for training, not on the server. The API uses about
+      210 MB at start, so the free plan is enough.
 - [!] **Missing DATABASE_URL silently falls back to SQLite** (no crash). So if the
       app boots but has no data, check that DATABASE_URL is actually set on the host.
 - [!] **Migrations don't auto-run on startup.** Your Supabase DB is already migrated
       (through d4e5f6a7b8c9), so this is fine. If you add migrations later, run
-      `alembic upgrade head` against Supabase before/after deploy.
+      the "Update database" workflow (GitHub -> Actions) before you merge code that needs them.
 
 ---
 
@@ -77,7 +75,6 @@ Use the POOLER hosts (the direct db host times out on IPv6):
 ## Step 3 — Deploy & watch the logs
 Create Web Service. Watch the build + boot logs.
 - Success: `Uvicorn running`, health check passes, you get a public URL.
-- If build fails on torch (OOM) -> upgrade plan to Starter, redeploy.
 
 ## Step 4 — Verify
 - `https://<render-url>/health` -> {"status":"ok"}
@@ -89,7 +86,6 @@ Point web/.env's API base at the Render URL; add the web app's URL to CORS_ORIGI
 ---
 
 ## When it fails (first deploys often do) — quick diagnosis
-- Build OOM/disk on torch          -> upgrade to Starter plan
 - /health 500                       -> DATABASE_URL / APP_DATABASE_URL wrong
 - App has no data / uses SQLite     -> DATABASE_URL not set on host
 - CORS errors from web app          -> add web URL to CORS_ORIGINS
@@ -103,3 +99,20 @@ Deploying puts the backend + its secrets on the public internet. The secrets
 exposed in development become reachable by anyone who finds the endpoint. You're
 setting fresh env vars on Render anyway, so this is the low-effort moment to
 rotate them. Your call — but "later" gets real once the API is public.
+
+---
+
+## Automation (GitHub Actions)
+
+| Workflow | Runs | Does |
+|---|---|---|
+| Tests | every pull request and merge | agent, API, Postgres and website checks |
+| Train and publish models | when training code or data changes on main, or by hand | train, check quality, publish to Hugging Face |
+| Update database | by hand only | shows or applies migrations on Supabase |
+| Check live site | after each merge and once a day | waits for the new version and checks it is healthy |
+
+Secrets (GitHub -> Settings -> Secrets and variables -> Actions): `HF_TOKEN` with write access.
+`DATABASE_URL` goes on an environment named `production` with "Required reviewers" on.
+
+Render: set Auto-Deploy to "After CI Checks Pass" on the API service. The website is the
+`immunosense-web` static site in `render.yaml`; add its address to `CORS_ORIGINS`.

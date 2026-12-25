@@ -4,7 +4,8 @@ services:
   - type: web
     name: immunosense-api
     runtime: python
-    plan: free            # upgrade to 'starter' if free-tier memory is too small for torch
+    plan: free
+    autoDeployTrigger: checksPass   # deploy main only after the GitHub tests pass
     buildCommand: "pip install -r requirements.txt"
     startCommand: "uvicorn server.api.app:app --host 0.0.0.0 --port $PORT"
     healthCheckPath: /health
@@ -21,3 +22,24 @@ services:
       # CORS_ORIGINS            (your web app URL; comma-separate multiple)
       # ENABLE_DEBUG_ENDPOINT   (0 in production)
       # DEV_AUTH                (0 in production)
+      # HF_MODEL_REPO           (siverse/immunosense-models)
+      # HF_TOKEN                (Hugging Face token with READ access to that repo)
+
+  - type: web
+    name: immunosense-web
+    runtime: static
+    rootDir: web
+    autoDeployTrigger: checksPass
+    buildCommand: "npm ci && npm run build"
+    staticPublishPath: ./dist
+    routes:
+      - type: rewrite
+        source: /*
+        destination: /index.html
+    envVars:       # public values only: these end up in the browser
+      - key: VITE_API_BASE_URL
+        value: https://immunosense-api.onrender.com
+      - key: VITE_SUPABASE_URL
+        value: https://vsqdjxamurvoxafuokct.supabase.co
+      - key: VITE_SUPABASE_ANON_KEY
+        value: sb_publishable_4E6XX1AhYmAmK1PoMwBzNw_On0z5PZM

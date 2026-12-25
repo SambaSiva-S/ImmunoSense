@@ -7,6 +7,8 @@ Tests call it with an injected session_factory pointing at in-memory SQLite.
 
 from __future__ import annotations
 
+import os
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy.orm import sessionmaker
@@ -75,7 +77,8 @@ def create_app(session_factory: sessionmaker | None = None,
 
     @app.get("/health")
     def health():
-        return {"status": "ok", "service": "immunosense-api", "version": "0.1.0"}
+        return {"status": "ok", "service": "immunosense-api", "version": "0.1.0",
+                "commit": os.environ.get("RENDER_GIT_COMMIT", "")}
 
     return app
 
