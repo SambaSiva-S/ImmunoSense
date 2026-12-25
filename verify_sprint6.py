@@ -259,7 +259,7 @@ def main():
         check("autonomic_stress pattern matched",
               any(p.name == "autonomic_stress" for p in report.matched_patterns))
         check("calibration_version recorded",
-              report.calibration_version == "lr-v1")
+              report.calibration_version == "lr-v2")
         check("embedding_concat_dim = 87", report.embedding_concat_dim == 87)
         check("decision called TFM", report.decision.call_tfm)
         check("TFM produced explanation", report.explanation is not None)

@@ -48,10 +48,14 @@ def test_crp_baseline_returns_99th_when_above_all_thresholds(fake_crp_models):
     assert p == 0.99
 
 
-def test_crp_baseline_returns_correct_middle_quantile(fake_crp_models):
-    """CRP between 50th and 75th thresholds should return 0.75."""
+def test_crp_baseline_interpolates_between_quantiles(fake_crp_models):
+    """Halfway between the 50th (2.0) and 75th (4.0) thresholds is 0.625."""
     p = fake_crp_models.percentile(age=30, sex=2, bmi=22, crp_value=3.0)
-    assert p == 0.75
+    assert p == pytest.approx(0.625)
+
+
+def test_crp_just_above_median_is_not_called_75th(fake_crp_models):
+    assert fake_crp_models.percentile(30, 2, 22, 2.01) < 0.51
 
 
 def test_crp_baseline_predict_quantiles_returns_all(fake_crp_models):
@@ -97,3 +101,14 @@ def test_crp_baseline_quantiles_are_sorted(fake_crp_models):
     """Internal _sorted_quantiles is monotonic."""
     qs = fake_crp_models._sorted_quantiles
     assert qs == sorted(qs)
+
+
+def test_training_accepts_nhanes_column_names():
+    """Regression: 'bmi'.capitalize() is 'Bmi', so the real 'BMI' column was rejected."""
+    import pandas as pd
+    from immunosense.agents.biomarker.layer1.train import train_quantile_regressors
+
+    rng = np.random.default_rng(0)
+    df = pd.DataFrame({"Age": rng.uniform(18, 80, 200), "Sex": rng.integers(1, 3, 200),
+                       "BMI": rng.uniform(18, 40, 200), "CRP": rng.uniform(0.1, 10, 200)})
+    assert set(train_quantile_regressors(df, quantiles=[0.5], verbose=False)) == {0.5}

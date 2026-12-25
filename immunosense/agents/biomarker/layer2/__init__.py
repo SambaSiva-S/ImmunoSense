@@ -15,12 +15,6 @@ Runtime loads all artifacts via Layer2Bundle.load(layer2_dir).
 """
 
 from immunosense.agents.biomarker.layer2.classifier import train_lgb_classifier
-from immunosense.agents.biomarker.layer2.encoder import (
-    DiseaseEncoder,
-    NTXentLoss,
-    compute_centroids,
-    train_contrastive_encoder,
-)
 from immunosense.agents.biomarker.layer2.explainer import (
     compute_shap_values,
     top_shap_drivers,
@@ -41,3 +35,15 @@ __all__ = [
     "fuse_predictions",
     "Layer2Bundle",
 ]
+
+_ENCODER_NAMES = {
+    "DiseaseEncoder", "NTXentLoss", "compute_centroids", "train_contrastive_encoder",
+}
+
+
+def __getattr__(name):
+    """Import the PyTorch encoder only when used: torch alone needs ~500 MB."""
+    if name in _ENCODER_NAMES:
+        from immunosense.agents.biomarker.layer2 import encoder
+        return getattr(encoder, name)
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")

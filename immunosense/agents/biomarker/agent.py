@@ -36,6 +36,7 @@ from typing import Any, Optional
 import numpy as np
 
 from immunosense.agents.base import AgentOutput, BaseAgent
+from immunosense.agents.common.flare_signal import lab_signal
 from immunosense.agents.biomarker.constants import (
     ALL_INPUT_FEATURES,
     ALL_VALUE_FEATURES,
@@ -44,7 +45,6 @@ from immunosense.agents.biomarker.constants import (
     DISEASE_CLASSES,
 )
 from immunosense.agents.biomarker.layer1.crp_baseline import CRPBaseline
-from immunosense.agents.biomarker.layer2.encoder import get_similarities
 from immunosense.agents.biomarker.layer2.explainer import (
     compute_shap_values,
     top_shap_drivers,
@@ -220,6 +220,7 @@ class BiomarkerAgent(BaseAgent):
         # Pillar A: scale + encode + similarities to centroids
         x_scaled = self.layer2.scaler.transform(x_df)
         embedding = self.layer2.encoder.encode_single(x_scaled[0])
+        from immunosense.agents.biomarker.layer2.encoder import get_similarities  # loads torch
         sims = get_similarities(embedding, self.layer2.centroids)
 
         # Fusion
@@ -279,7 +280,7 @@ class BiomarkerAgent(BaseAgent):
                 vector: 7-dim disease probability vector (in DISEASE_CLASSES order)
                 data:   dict containing layer1, layer2, layer3 outputs + alerts
                 alerts: list of alert dicts from Layer 3
-                confidence: fused Layer 2 confidence (or 0.0 if Layer 2 missing)
+                confidence: 0.6 with a CRP percentile + 0.3 with ESR (0.0 with neither)
         """
         start_time = datetime.now(timezone.utc)
         trace_id = self._new_trace_id()
@@ -322,8 +323,13 @@ class BiomarkerAgent(BaseAgent):
         if layer2_out is not None and layer2_out.contrastive_embedding is not None:
             self._latest_embedding = np.array(layer2_out.contrastive_embedding)
 
-        # Compute confidence
-        confidence = layer2_out.confidence if layer2_out is not None else 0.0
+        # Signal and confidence come from inflammation labs, not the Layer 2
+        # disease guess, which says nothing about whether a flare is near.
+        signal, confidence = lab_signal(
+            layer1_out.get("CRP", {}).get("population_percentile"),
+            reading.get("ESR"),
+            float(demographics.get("age") or 40), int(demographics.get("sex") or 1),
+        )
 
         # Record latency
         latency_ms = (
@@ -336,6 +342,7 @@ class BiomarkerAgent(BaseAgent):
             agent_id=self.agent_id,
             timestamp=datetime.now(timezone.utc),
             data={
+                "flare_signal": signal,
                 "patient_id": self.patient_id,
                 "day": reading.get("day", 0),
                 "layer1": layer1_out,

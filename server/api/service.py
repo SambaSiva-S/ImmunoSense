@@ -13,7 +13,7 @@ are thin wrappers over this.
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Optional
 
 from sqlalchemy import select
@@ -33,6 +33,7 @@ from immunosense.agents.symptoms_mood.agent import SymptomsMoodAgent
 from immunosense.conductor import Conductor
 from immunosense.events import AgentData, BucketBuilder, UserBucket
 from server.api.config import Settings
+from server.api.model_store import load_biomarker_models
 from server.api.tracelog import get_trace_id, log
 from server.builders import (
     DietaryPipeline,
@@ -47,6 +48,8 @@ from server.db.models import (
     Profile,
     SymptomLog,
 )
+
+HISTORY_DAYS = 28  # past symptom logs replayed to learn a user's usual level
 
 
 class EvaluationService:
@@ -65,14 +68,41 @@ class EvaluationService:
                 )
             except Exception as exc:  # noqa: BLE001
                 log.error(f"Dietary cache load failed; dietary disabled: {exc}")
+        # Trained biomarker models: loaded once here, shared by every evaluation.
+        self._crp_baseline, self._biomarker_layer2 = load_biomarker_models(settings)
 
-    def _make_conductor(self, disease: str) -> Conductor:
+    def _symptoms_agent(self, user_id: str, disease: str, date: str) -> SymptomsMoodAgent:
+        """A symptoms agent that already knows this user's last few weeks.
+
+        Agents are built fresh for each evaluation, so without this replay the
+        personal baseline is always empty.
+        """
+        agent = SymptomsMoodAgent()
+        day = datetime.strptime(date, "%Y-%m-%d").replace(tzinfo=timezone.utc)
+        with self.session_factory() as s:
+            rows = s.execute(
+                select(SymptomLog).where(SymptomLog.user_id == user_id)
+                .where(SymptomLog.logged_at >= day - timedelta(days=HISTORY_DAYS))
+                .where(SymptomLog.logged_at < day)
+            ).scalars().all()
+        by_day: dict = {}
+        for row in rows:
+            by_day.setdefault(row.logged_at.strftime("%Y-%m-%d"), []).append(row)
+        for past in sorted(by_day):
+            agent.observe(build_symptom_summary(
+                by_day[past], date=past, user_id=user_id, disease=disease))
+        return agent
+
+    def _make_conductor(self, disease: str, symptoms_agent=None) -> Conductor:
         # Only the 3 viable Phase 1 agents are registered. Wearable/environment
         # are dormant (no Phase 1 data source); the Conductor handles their
         # absence gracefully.
         registry = AdapterRegistry()
-        registry.register(SymptomsMoodAdapter(SymptomsMoodAgent()))
-        registry.register(BiomarkerAdapter(BiomarkerAgent()))
+        registry.register(SymptomsMoodAdapter(symptoms_agent or SymptomsMoodAgent()))
+        biomarker = BiomarkerAgent()
+        biomarker.crp_baseline = self._crp_baseline
+        biomarker.layer2 = self._biomarker_layer2
+        registry.register(BiomarkerAdapter(biomarker))
         registry.register(DietaryAdapter(DietaryAgent()))
         # Environment (Agent 3): fed from the user's home location when set.
         # CompositeSource uses real APIs when keys are configured, mock otherwise.
@@ -154,7 +184,9 @@ class EvaluationService:
             age, sex, bmi = self._demographics(user_id)
             demo = _Demographics(age=age, sex=sex, bmi=bmi)
             bio_input = build_biomarker_input(latest, demo)
-            ub.add(AgentData("agent1_biomarker", bio_input, produced_at=ts))
+            # Age the reading from when it was measured, so old labs fade out.
+            ub.add(AgentData("agent1_biomarker", bio_input,
+                             produced_at=latest.measured_at))
 
         # Dietary (only if caches are configured)
         if meal_rows and self._dietary_pipeline is not None:
@@ -192,7 +224,9 @@ class EvaluationService:
         ts = ts or datetime.now(timezone.utc)
         date = ts.strftime("%Y-%m-%d")
         ub = self.build_user_bucket(user_id, ts, date)
-        conductor = self._make_conductor(self._disease_for(user_id))
+        disease = self._disease_for(user_id)
+        conductor = self._make_conductor(
+            disease, self._symptoms_agent(user_id, disease, date))
         report = conductor.evaluate_bucket(ub)
         self._persist_report(report)
         log.info(

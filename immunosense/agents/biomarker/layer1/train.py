@@ -164,12 +164,12 @@ def train_quantile_regressors(
 
     # The dataframe has lowercase or uppercase column names depending on caller;
     # be defensive and try both.
+    # Case-insensitive on purpose: "bmi".capitalize() is "Bmi", not "BMI".
+    by_lower = {c.lower(): c for c in df.columns}
     actual_features = []
     for col in feature_cols:
-        if col in df.columns:
-            actual_features.append(col)
-        elif col.capitalize() in df.columns:
-            actual_features.append(col.capitalize())
+        if col.lower() in by_lower:
+            actual_features.append(by_lower[col.lower()])
         else:
             raise KeyError(
                 f"Column '{col}' not found in DataFrame. "
