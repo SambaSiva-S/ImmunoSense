@@ -1,20 +1,41 @@
 import { useState } from "react";
-import { supabase } from "../lib/supabase";
+import { emailLinkFailed, supabase } from "../lib/supabase";
+
+type Mode = "signin" | "signup" | "forgot";
 
 export function Auth() {
-  const [mode, setMode] = useState<"signin" | "signup">("signin");
+  const [mode, setMode] = useState<Mode>(emailLinkFailed ? "forgot" : "signin");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(
+    emailLinkFailed ? "That link has expired or was already used. Send yourself a new one." : null,
+  );
   const [busy, setBusy] = useState(false);
   const [info, setInfo] = useState<string | null>(null);
+
+  function switchTo(next: Mode) {
+    setMode(next);
+    setError(null);
+    setInfo(null);
+  }
 
   async function submit() {
     setError(null);
     setInfo(null);
     setBusy(true);
     try {
-      if (mode === "signin") {
+      if (mode === "forgot") {
+        const { error } = await supabase.auth.resetPasswordForEmail(email, {
+          redirectTo: window.location.origin,
+        });
+        if (error) {
+          throw new Error(error.status === 429
+            ? "Too many emails were requested. Please wait a while and try again."
+            : "We couldn't send the email right now. Please try again later.");
+        }
+        // Same words whether or not the account exists, so this can't be used to look people up.
+        setInfo("If there's an account for that email, a reset link is on its way. Check your spam folder too.");
+      } else if (mode === "signin") {
         const { error } = await supabase.auth.signInWithPassword({ email, password });
         if (error) throw error;
         // onAuthStateChange in App will swap the screen.
@@ -36,7 +57,9 @@ export function Auth() {
       <div className="brand-mark">🌿</div>
       <h1>ImmunoSense</h1>
       <p className="sub" style={{ marginBottom: 24 }}>
-        Your calm companion for tracking how you feel.
+        {mode === "forgot"
+          ? "Enter your email and we'll send you a link to choose a new password."
+          : "Your calm companion for tracking how you feel."}
       </p>
 
       {error && <div className="err">{error}</div>}
@@ -49,8 +72,9 @@ export function Auth() {
         value={email}
         onChange={(e) => setEmail(e.target.value)}
         autoComplete="email"
+        onKeyDown={(e) => e.key === "Enter" && mode === "forgot" && email && !busy && submit()}
       />
-      <input
+      {mode !== "forgot" && <input
         className="field"
         type="password"
         placeholder="Password"
@@ -58,17 +82,23 @@ export function Auth() {
         onChange={(e) => setPassword(e.target.value)}
         autoComplete={mode === "signin" ? "current-password" : "new-password"}
         onKeyDown={(e) => e.key === "Enter" && submit()}
-      />
+      />}
 
       <div className="actions" style={{ marginTop: 4 }}>
-        <button className="btn-primary" onClick={submit} disabled={busy || !email || !password}>
-          {busy ? "Please wait…" : mode === "signin" ? "Sign in" : "Create account"}
+        <button className="btn-primary" onClick={submit} disabled={busy || !email || (mode !== "forgot" && !password)}>
+          {busy ? "Please wait…" : mode === "signin" ? "Sign in" : mode === "signup" ? "Create account" : "Send reset link"}
         </button>
       </div>
 
+      {mode === "signin" && (
+        <p style={{ marginTop: 16 }}>
+          <button className="muted-link" onClick={() => switchTo("forgot")}>Forgot password?</button>
+        </p>
+      )}
+
       <p style={{ marginTop: 18, fontSize: 13.5, color: "var(--ink-soft)" }}>
-        {mode === "signin" ? "New here? " : "Already have an account? "}
-        <button className="muted-link" onClick={() => { setMode(mode === "signin" ? "signup" : "signin"); setError(null); }}>
+        {mode === "signin" ? "New here? " : mode === "signup" ? "Already have an account? " : "Remembered it? "}
+        <button className="muted-link" onClick={() => switchTo(mode === "signin" ? "signup" : "signin")}>
           {mode === "signin" ? "Create an account" : "Sign in"}
         </button>
       </p>

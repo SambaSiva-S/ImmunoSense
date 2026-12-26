@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import type { Session } from "@supabase/supabase-js";
 import { supabase } from "./lib/supabase";
 import { Auth } from "./screens/Auth";
+import { NewPassword } from "./screens/NewPassword";
 import { CheckIn } from "./screens/CheckIn";
 import { Reflection } from "./screens/Reflection";
 import { Inspector } from "./screens/Inspector";
@@ -17,6 +18,7 @@ type View = "checkin" | "reflection" | "skipped" | "inspector" | "history" | "se
 export function App() {
   const [session, setSession] = useState<Session | null>(null);
   const [ready, setReady] = useState(false);
+  const [recovering, setRecovering] = useState(false); // opened a password-reset link
   const [view, setView] = useState<View>("checkin");
   const [report, setReport] = useState<ReportOut | null>(null);
   const [needsOnboarding, setNeedsOnboarding] = useState(false);
@@ -26,7 +28,11 @@ export function App() {
       setSession(data.session);
       setReady(true);
     });
-    const { data: sub } = supabase.auth.onAuthStateChange((_e, s) => setSession(s));
+    const { data: sub } = supabase.auth.onAuthStateChange((event, s) => {
+      setSession(s);
+      if (event === "PASSWORD_RECOVERY") setRecovering(true);
+      if (event === "SIGNED_OUT") setRecovering(false);
+    });
     return () => sub.subscription.unsubscribe();
   }, []);
 
@@ -53,6 +59,14 @@ export function App() {
     return (
       <div className="app">
         <Auth />
+      </div>
+    );
+  }
+
+  if (recovering) {
+    return (
+      <div className="app">
+        <NewPassword email={session.user.email ?? "your account"} onDone={() => setRecovering(false)} />
       </div>
     );
   }
