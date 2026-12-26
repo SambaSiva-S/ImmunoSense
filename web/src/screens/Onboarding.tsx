@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { api, ApiError } from "../lib/api";
+import { Dragonfly } from "../components/Dragonfly";
 
 const CONDITIONS = [
   { code: "SLE", label: "Lupus (SLE)" },
@@ -66,7 +67,7 @@ export function Onboarding({ onDone }: { onDone: () => void }) {
 
   return (
     <div className="phone">
-      <div className="brand-mark" style={{ textAlign: "center" }}>🌿</div>
+      <div className="brand-mark" style={{ textAlign: "center" }}><Dragonfly /></div>
       <h1 style={{ textAlign: "center" }}>Welcome to<br />ImmunoSense</h1>
       <p className="sub" style={{ textAlign: "center", marginBottom: 8 }}>
         A calm companion for noticing how you feel over time.

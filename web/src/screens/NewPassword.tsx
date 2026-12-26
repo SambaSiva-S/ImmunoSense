@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { supabase } from "../lib/supabase";
+import { Dragonfly } from "../components/Dragonfly";
 
 const MIN_LENGTH = 8;
 
@@ -30,7 +31,7 @@ export function NewPassword({ email, onDone }: { email: string; onDone: () => vo
 
   return (
     <div className="phone center-card">
-      <div className="brand-mark">🌿</div>
+      <div className="brand-mark"><Dragonfly /></div>
       <h1>New password</h1>
       <p className="sub" style={{ marginBottom: 24 }}>Choose a new password for {email}.</p>
 

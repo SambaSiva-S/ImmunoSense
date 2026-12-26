@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { emailLinkFailed, supabase } from "../lib/supabase";
+import { Dragonfly } from "../components/Dragonfly";
 
 type Mode = "signin" | "signup" | "forgot";
 
@@ -54,7 +55,7 @@ export function Auth() {
 
   return (
     <div className="phone center-card">
-      <div className="brand-mark">🌿</div>
+      <div className="brand-mark"><Dragonfly /></div>
       <h1>ImmunoSense</h1>
       <p className="sub" style={{ marginBottom: 24 }}>
         {mode === "forgot"
