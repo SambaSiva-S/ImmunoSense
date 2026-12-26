@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { supabase } from "../lib/supabase";
+import { signOutHere, supabase } from "../lib/supabase";
 import { Dragonfly } from "../components/Dragonfly";
 
 const MIN_LENGTH = 8;
@@ -56,7 +56,7 @@ export function NewPassword({ email, onDone }: { email: string; onDone: () => vo
       </form>
 
       <p style={{ marginTop: 18 }}>
-        <button className="muted-link" onClick={() => supabase.auth.signOut()}>Cancel</button>
+        <button className="muted-link" onClick={signOutHere}>Cancel</button>
       </p>
     </div>
   );

@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { api, ApiError } from "../lib/api";
-import { supabase } from "../lib/supabase";
+import { signOutHere } from "../lib/supabase";
 
 const CONSENTS: { key: string; label: string; help: string }[] = [
   {
@@ -219,7 +219,7 @@ export function Settings({ onBack, email }: { onBack: () => void; email: string 
           <div className="actions" style={{ marginTop: 24 }}>
             <button className="btn-primary" onClick={onBack}>Done</button>
           </div>
-          <button className="skip-today" onClick={() => supabase.auth.signOut()}>Sign out</button>
+          <button className="skip-today" onClick={signOutHere}>Sign out</button>
 
           <div className="disclaimer">
             You can change these anytime. Turning off AI explanations keeps your reflections strictly
