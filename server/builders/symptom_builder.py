@@ -15,6 +15,7 @@ from __future__ import annotations
 
 from typing import Iterable, Optional
 
+from immunosense.agents.symptoms_mood.thresholds import classify_all_thresholds
 from immunosense.agents.symptoms_mood.types import DailySymptomMoodSummary
 
 
@@ -101,6 +102,8 @@ def build_symptom_summary(
         sources=sources,
         flare_button_pressed=bool(flare_button_pressed),
     )
+
+    summary.threshold_alerts = classify_all_thresholds(summary)
 
     # Confidence from data completeness: how many of the core symptom fields the
     # user actually provided this day. Without this, overall_confidence stays at

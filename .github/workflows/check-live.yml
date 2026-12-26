@@ -1,0 +1,38 @@
+name: Check live site
+
+# Called after each deploy, to wait until Render serves that commit and is healthy.
+# Also runs daily, so an outage shows up as a failed run.
+on:
+  workflow_call:
+    inputs:
+      commit:
+        type: string
+        default: ""
+  schedule:
+    - cron: "17 14 * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      API_URL: ${{ vars.API_URL || 'https://immunosense-api.onrender.com' }}
+      WANT: ${{ inputs.commit }}
+    steps:
+      - name: Wait for a healthy API on the right version
+        run: |
+          for i in $(seq 1 80); do
+            body=$(curl -fsS --max-time 60 "$API_URL/health" || true)
+            if echo "$body" | grep -q '"status":"ok"'; then
+              if [ -z "$WANT" ] || echo "$body" | grep -q "$WANT"; then echo "$body"; exit 0; fi
+            fi
+            sleep 15
+          done
+          echo "Not healthy on the expected version. Last answer: $body"; exit 1
+      - name: Private data needs a login
+        run: |
+          code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 60 "$API_URL/v1/me")
+          echo "GET /v1/me without a login: $code"; test "$code" = 401 -o "$code" = 403

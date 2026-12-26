@@ -91,9 +91,8 @@ class CRPBaseline:
     ) -> float:
         """Given demographics and a CRP value, return the percentile.
 
-        Uses step-function lookup: returns smallest q such that the predicted
-        q-th quantile >= crp_value. Returns 0.99 if crp_value exceeds all
-        trained quantiles.
+        Interpolates between the predicted quantiles. (Returning the next
+        quantile up instead would call a value just above the median "75th".)
 
         Args:
             age: years
@@ -105,11 +104,10 @@ class CRPBaseline:
             Percentile in [smallest_quantile, 0.99].
         """
         X = pd.DataFrame([[age, sex, bmi]], columns=self.feature_cols)
-        for q in self._sorted_quantiles:
-            threshold = float(self.models[q].predict(X)[0])
-            if crp_value <= threshold:
-                return q
-        return 0.99
+        qs = self._sorted_quantiles
+        # Quantile models are trained separately and can cross; sort to fix that.
+        values = np.sort([float(self.models[q].predict(X)[0]) for q in qs])
+        return float(np.interp(crp_value, values, qs))
 
 
 def get_crp_percentile(

@@ -62,9 +62,21 @@ def get_database_url() -> str:
     return os.environ.get("DATABASE_URL", "sqlite:///immunosense_dev.db")
 
 
+def _with_driver(url: str) -> str:
+    """Name the installed Postgres driver.
+
+    Supabase URLs start with "postgresql://", which SQLAlchemy 2.1 maps to
+    psycopg 3. This project installs psycopg2.
+    """
+    for prefix in ("postgresql://", "postgres://"):
+        if url.startswith(prefix):
+            return "postgresql+psycopg2://" + url[len(prefix):]
+    return url
+
+
 def make_engine(url: str | None = None, echo: bool = False):
     """Create a SQLAlchemy engine for the given URL (or the resolved default)."""
-    url = url or get_database_url()
+    url = _with_driver(url or get_database_url())
     connect_args = {}
     if url.startswith("sqlite"):
         connect_args["check_same_thread"] = False

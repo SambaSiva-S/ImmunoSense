@@ -60,7 +60,7 @@ class TestConductorFlow:
         assert report.tfm_ok is True
         # Embedding envelope assembled regardless.
         assert report.embedding_concat_dim == 87
-        assert report.calibration_version == "lr-v1"
+        assert report.calibration_version == "lr-v2"
 
     def test_one_agent_fails_other_continues(self, setup):
         conductor, log, bucket, ts = setup

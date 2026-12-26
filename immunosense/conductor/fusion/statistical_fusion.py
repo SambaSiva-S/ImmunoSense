@@ -44,6 +44,7 @@ from typing import Optional
 
 import numpy as np
 
+from immunosense.agents.common.flare_signal import SIGNAL_KEY
 from immunosense.conductor.calibration.likelihood_ratios import (
     CalibrationTable,
     load_calibration,
@@ -134,12 +135,24 @@ def _vector_signal(vector) -> Optional[float]:
     return float(1.0 - math.exp(-mav))
 
 
+def has_flare_evidence(output) -> bool:
+    """False when an agent says outright that it has nothing to score."""
+    data = output.data if isinstance(output.data, dict) else {}
+    return data.get(SIGNAL_KEY, 0.0) is not None
+
+
 def extract_signal_strength(output) -> float:
-    """Combine alert and vector cues into one 0..1 signal strength.
+    """The agent's own flare signal, or a generic guess if it sends none.
+
+    The generic path below combines alert and vector cues.
 
     Alerts are the stronger cue when present (they are explicit clinical
     threshold crossings); vector magnitude is a weaker fallback.
     """
+    data = output.data if isinstance(output.data, dict) else {}
+    if SIGNAL_KEY in data:
+        own = data[SIGNAL_KEY]
+        return 0.0 if own is None else float(min(1.0, max(0.0, own)))
     a = _alert_signal(output.alerts)
     v = _vector_signal(output.vector)
     if a is not None and v is not None:
@@ -205,6 +218,8 @@ class StatisticalFusion:
             lr_spec = self.calibration.get(agent_id)
             if lr_spec is None:
                 continue  # no calibration for this agent -> contributes nothing
+            if not has_flare_evidence(output):
+                continue
 
             signal = extract_signal_strength(output)
             quality = float(quality_by_agent.get(agent_id, 0.0))
@@ -219,6 +234,13 @@ class StatisticalFusion:
                 raw_lr = 1.0
                 direction = "neutral"
 
+            if self.calibration.sliding:
+                raw_lr = math.exp(float(np.interp(
+                    signal,
+                    [0.0, lr_spec.low_threshold, lr_spec.signal_threshold],
+                    [math.log(lr_spec.lr_negative), 0.0, math.log(lr_spec.lr_positive)],
+                )))
+
             # Temper by quality in log space: quality 0 -> no effect.
             effective_log_lr = quality * math.log(raw_lr) if raw_lr > 0 else 0.0
             log_odds += effective_log_lr
@@ -228,7 +250,7 @@ class StatisticalFusion:
                     agent_id=agent_id,
                     signal_strength=round(signal, 4),
                     direction=direction,
-                    raw_lr=raw_lr,
+                    raw_lr=round(raw_lr, 4),
                     quality=round(quality, 4),
                     effective_log_lr=round(effective_log_lr, 4),
                 )

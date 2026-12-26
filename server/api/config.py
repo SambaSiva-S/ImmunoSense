@@ -8,7 +8,7 @@ SUPABASE_JWKS_URL, etc., and turns dev-auth off.
 from __future__ import annotations
 
 import os
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 
 @dataclass
@@ -39,6 +39,16 @@ class Settings:
     # evaluation will skip dietary rollup (logged as a warning, not an error).
     dietary_density_cache: str | None = os.environ.get("DIETARY_DENSITY_CACHE")
     dietary_food_index_cache: str | None = os.environ.get("DIETARY_FOOD_INDEX_CACHE")
+
+    # Trained model artifacts (see server/api/model_store.py). All optional: with
+    # none set the biomarker agent runs without trained models.
+    model_dir: str = os.environ.get("MODEL_DIR", "")
+    hf_model_repo: str = os.environ.get("HF_MODEL_REPO", "")
+    hf_model_revision: str = os.environ.get("HF_MODEL_REVISION", "production")
+    hf_token: str = field(default=os.environ.get("HF_TOKEN", ""), repr=False)
+    # Layer 2 predicts a disease class. Off by default: that is a diagnosis, and it
+    # needs requirements-train.txt installed (see ml/README.md).
+    enable_biomarker_layer2: bool = os.environ.get("ENABLE_BIOMARKER_LAYER2", "0") == "1"
 
     # TFM — whether to call the live ClaudeTFM. Default off (MockTFM) so the
     # API runs without an API key and tests are deterministic.

@@ -105,7 +105,7 @@ class TestFullPipelineElevated:
         assert report.confidence_level.value in ("low", "moderate", "high")
 
         # Calibration version recorded.
-        assert report.calibration_version == "lr-v1"
+        assert report.calibration_version == "lr-v2"
 
         # Embedding envelope has stable layout.
         assert report.embedding_concat_dim == 87
@@ -152,7 +152,7 @@ class TestFullPipelineElevated:
         s = json.dumps(evt.payload)
         recovered = json.loads(s)
         assert recovered["flare_probability"] == report.flare_probability
-        assert recovered["calibration_version"] == "lr-v1"
+        assert recovered["calibration_version"] == "lr-v2"
         assert recovered["raised_alert"] == report.decision.raise_alert
 
 

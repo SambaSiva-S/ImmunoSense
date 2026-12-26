@@ -19,6 +19,7 @@ from typing import Optional
 import numpy as np
 
 from immunosense.agents.base import AgentOutput, BaseAgent
+from immunosense.agents.common.flare_signal import environment_signal
 from immunosense.agents.environment.detector import EnvironmentTriggerDetector
 from immunosense.agents.environment.pipeline import compute_flare_signature
 from immunosense.agents.environment.trackers import (
@@ -224,6 +225,7 @@ class EnvironmentAgent(BaseAgent):
             data={
                 "daily_summary": daily_summary,
                 "anomaly_scores": anomaly_scores,
+                "flare_signal": environment_signal(daily_summary),
                 "feature_names": ENV_FEATURES,
                 "agent_version": self.agent_version,
             },

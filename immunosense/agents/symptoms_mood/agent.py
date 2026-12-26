@@ -24,6 +24,7 @@ from typing import Optional
 import numpy as np
 
 from immunosense.agents.base import AgentOutput, BaseAgent
+from immunosense.agents.common.flare_signal import symptom_signal
 from immunosense.agents.symptoms_mood.detector import SymptomsMoodTriggerDetector
 from immunosense.agents.symptoms_mood.jepa_emit import (
     JEPA_EMBEDDING_DIM,
@@ -253,6 +254,9 @@ class SymptomsMoodAgent(BaseAgent):
                 "daily_summary": daily_summary,
                 "anomaly_scores": obs_result["anomaly_scores"],
                 "flare_score": daily_summary.flare_score,
+                "flare_signal": symptom_signal(
+                    daily_summary, self.baseline_tracker.report()
+                ),
                 "feature_names": ALL_FEATURES,
                 "agent_version": self.agent_version,
             },

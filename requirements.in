@@ -1,0 +1,33 @@
+# What the API needs to run. After editing, regenerate the pinned file:
+#   uv pip compile requirements.in --python-version 3.12 --python-platform linux -o requirements.txt
+# PyTorch, XGBoost and SHAP are only for the disease classifier, which the API
+# does not load. They live in requirements-train.in.
+fastapi>=0.110
+uvicorn[standard]>=0.27
+pydantic>=2.6
+pydantic-settings>=2.1
+
+sqlalchemy>=2.0,<2.1
+psycopg2-binary>=2.9
+alembic>=1.13
+
+PyJWT[crypto]>=2.8
+cryptography>=42.0
+
+httpx>=0.27
+requests>=2.31
+
+numpy>=1.24
+pandas>=2.0
+scipy>=1.10
+python-dateutil>=2.8
+rapidfuzz>=3.0
+
+# Needed to load the CRP model
+lightgbm>=4.0
+scikit-learn>=1.3
+joblib>=1.3
+huggingface_hub>=0.30
+
+# Imported only on optional Claude text paths
+anthropic>=0.20
