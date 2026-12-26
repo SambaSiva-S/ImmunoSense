@@ -106,13 +106,14 @@ rotate them. Your call — but "later" gets real once the API is public.
 
 | Workflow | Runs | Does |
 |---|---|---|
-| Tests | every pull request and merge | agent, API, Postgres and website checks |
+| Test and deploy | every pull request and merge | agent, API, Postgres and website checks; after a merge, tells Render to deploy and checks the live API |
 | Train and publish models | when training code or data changes on main, or by hand | train, check quality, publish to Hugging Face |
 | Update database | by hand only | shows or applies migrations on Supabase |
-| Check live site | after each merge and once a day | waits for the new version and checks it is healthy |
+| Check live site | after each deploy and once a day | checks the API is healthy and needs a login |
 
-Secrets (GitHub -> Settings -> Secrets and variables -> Actions): `HF_TOKEN` with write access.
+Secrets (GitHub -> Settings -> Secrets and variables -> Actions): `HF_TOKEN` with write access,
+and `RENDER_DEPLOY_HOOK_URL` (Render -> API service -> Settings -> Deploy Hook).
 `DATABASE_URL` goes on an environment named `production` with "Required reviewers" on.
 
-Render: set Auto-Deploy to "After CI Checks Pass" on the API service. The website is the
+Render: set Auto-Deploy to "Off" on the API service, because GitHub starts its deploys. The website is the
 `immunosense-web` static site in `render.yaml`; add its address to `CORS_ORIGINS`.

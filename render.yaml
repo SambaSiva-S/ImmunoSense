@@ -5,7 +5,7 @@ services:
     name: immunosense-api
     runtime: python
     plan: free
-    autoDeployTrigger: checksPass   # deploy main only after the GitHub tests pass
+    autoDeployTrigger: "off"   # GitHub Actions starts the deploy after the tests pass
     buildCommand: "pip install -r requirements.txt"
     startCommand: "uvicorn server.api.app:app --host 0.0.0.0 --port $PORT"
     healthCheckPath: /health
@@ -29,7 +29,7 @@ services:
     name: immunosense-web
     runtime: static
     rootDir: web
-    autoDeployTrigger: checksPass
+    autoDeployTrigger: commit
     buildCommand: "npm ci && npm run build"
     staticPublishPath: ./dist
     routes:

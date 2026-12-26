@@ -1,4 +1,4 @@
-name: Tests
+name: Test and deploy
 
 on:
   push:
@@ -10,7 +10,7 @@ permissions:
 
 concurrency:
   group: tests-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   backend:
@@ -61,3 +61,31 @@ jobs:
           cache-dependency-path: web/package-lock.json
       - run: npm ci
       - run: npm run build
+
+  # After a merge to main: tests pass -> Render deploys this commit -> check it is live.
+  deploy:
+    needs: [backend, website]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      started: ${{ steps.deploy.outputs.started }}
+    steps:
+      - name: Ask Render to deploy this commit
+        id: deploy
+        env:
+          HOOK: ${{ secrets.RENDER_DEPLOY_HOOK_URL }}
+        run: |
+          if [ -z "$HOOK" ]; then
+            echo "::warning::Not deployed: the RENDER_DEPLOY_HOOK_URL secret is not set."
+            exit 0
+          fi
+          curl -fsS --max-time 60 -o /dev/null -X POST "${HOOK}&ref=${GITHUB_SHA}"
+          echo "started=yes" >> "$GITHUB_OUTPUT"
+
+  live:
+    needs: deploy
+    if: needs.deploy.outputs.started == 'yes'
+    uses: ./.github/workflows/check-live.yml
+    with:
+      commit: ${{ github.sha }}
