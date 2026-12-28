@@ -1,4 +1,4 @@
-import { supabase } from "./supabase";
+import { forgetLogin, supabase } from "./supabase";
 import type { DebugView, LogAck, MealLogIn, ReportOut, SymptomLogIn } from "./types";
 
 const BASE = import.meta.env.VITE_API_BASE_URL as string;
@@ -33,6 +33,8 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     } catch {
       /* non-JSON error body */
     }
+    // This device was signed out from another one.
+    if (res.status === 401 && detail === "session_ended") await forgetLogin();
     throw new ApiError(res.status, detail);
   }
   // 204 / empty
@@ -94,6 +96,9 @@ export const api = {
 
   history: (limit = 30) =>
     request<{ items: ReportOut[]; trace_id: string }>(`/v1/history?limit=${limit}`),
+
+  sessions: () =>
+    request<{ items: { device: string; this_device: boolean; last_seen: string }[] }>("/v1/me/sessions"),
 
   me: () =>
     request<{

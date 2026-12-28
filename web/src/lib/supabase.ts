@@ -41,8 +41,8 @@ export function savedSession(): Session | null {
   }
 }
 
-/** Signs out this browser only. The phone app and other devices stay signed in. */
-export async function signOutHere() {
+/** Forgets the login in this browser. Buttons use signOut() in signOut.ts, which also tells our server. */
+export async function forgetLogin() {
   const { error } = await supabase.auth.signOut({ scope: "local" });
   if (!error) return;
   // Supabase couldn't be reached and kept the login. Signing out must still work.

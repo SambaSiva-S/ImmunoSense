@@ -19,6 +19,7 @@ services:
       # SUPABASE_URL
       # SUPABASE_SERVICE_ROLE_KEY
       # SUPABASE_STORAGE_BUCKET (= meal-photos)
+      # CONTROL_KEY             (32 random letters and numbers; same value in the control repo)
       # IMMUNOSENSE_PHI_KEY     (encrypts people's words; see server/SECURITY.md before adding or changing it)
       # CORS_ORIGINS            (your web app URL; comma-separate multiple)
       # ENABLE_DEBUG_ENDPOINT   (0 in production)

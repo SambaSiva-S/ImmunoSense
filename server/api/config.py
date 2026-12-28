@@ -81,6 +81,9 @@ class Settings:
     # MUST be 0 in production — it exposes agent internals.
     enable_debug_endpoint: bool = os.environ.get("ENABLE_DEBUG_ENDPOINT", "0") == "1"
 
+    # Lets the status page read how often security events happened (counts only).
+    control_key: str = field(default=os.environ.get("CONTROL_KEY", ""), repr=False)
+
     # Render sets RENDER=true on every service it runs.
     production: bool = os.environ.get("RENDER", "") == "true"
 

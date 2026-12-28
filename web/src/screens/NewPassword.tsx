@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { signOutHere, supabase } from "../lib/supabase";
+import { signOut, signOutOthers } from "../lib/signOut";
+import { supabase } from "../lib/supabase";
 import { Dragonfly } from "../components/Dragonfly";
 
 const MIN_LENGTH = 8;
@@ -20,7 +21,7 @@ export function NewPassword({ email, onDone }: { email: string; onDone: () => vo
       const { error } = await supabase.auth.updateUser({ password });
       if (error) throw error;
       // Sign out other devices, in case someone else knew the old password.
-      await supabase.auth.signOut({ scope: "others" }).catch(() => undefined);
+      await signOutOthers().catch(() => undefined);
       onDone();
     } catch (e) {
       setError(e instanceof Error ? e.message : "Something went wrong. Please try again.");
@@ -56,7 +57,7 @@ export function NewPassword({ email, onDone }: { email: string; onDone: () => vo
       </form>
 
       <p style={{ marginTop: 18 }}>
-        <button className="muted-link" onClick={signOutHere}>Cancel</button>
+        <button className="muted-link" onClick={signOut}>Cancel</button>
       </p>
     </div>
   );

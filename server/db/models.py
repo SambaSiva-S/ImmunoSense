@@ -290,6 +290,21 @@ class AccessLog(Base):
     request_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
 
 
+class LoginSession(Base):
+    """One signed-in device. Used by the security layer (server/api/guard.py)."""
+
+    __tablename__ = "login_sessions"
+    __table_args__ = {"schema": schema_for(SCHEMA_AUDIT)}
+
+    session_id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    user_id: Mapped[str] = mapped_column(String(128), index=True)
+    device: Mapped[str] = mapped_column(String(60))  # "Chrome on Windows"
+    first_seen: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+    last_seen: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+    ended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    ended_reason: Mapped[str | None] = mapped_column(String(24), nullable=True)
+
+
 class DeleteLog(Base):
     __tablename__ = "delete_log"
     __table_args__ = {"schema": schema_for(SCHEMA_AUDIT)}

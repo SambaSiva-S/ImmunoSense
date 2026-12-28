@@ -14,6 +14,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy.orm import sessionmaker
 
 from server.api.config import Settings, get_settings
+from server.api.guard import SessionGuard
 from server.api.hardening import BodyLimitMiddleware, RateLimitMiddleware, SecurityHeadersMiddleware
 from server.api.routes import router
 from server.api.service import EvaluationService
@@ -83,6 +84,8 @@ def create_app(session_factory: sessionmaker | None = None,
     app.state.settings = settings
     app.state.session_factory = session_factory
     app.state.service = EvaluationService(session_factory, settings)
+
+    app.state.guard = SessionGuard(session_factory)
 
     app.include_router(router)
 

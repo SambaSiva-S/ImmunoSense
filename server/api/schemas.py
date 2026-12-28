@@ -54,6 +54,10 @@ class ConsentIn(BaseModel):
     granted: bool
 
 
+class EndSessionsIn(BaseModel):
+    scope: Literal["this", "others"]
+
+
 class ProfileIn(BaseModel):
     disease: Optional[str] = None
     timezone: Optional[str] = None

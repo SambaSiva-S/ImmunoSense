@@ -19,6 +19,7 @@ Tested controls link to `server/tests/test_security.py`.
 | Row-Level Security | DB-level per-user guard, restricted `immunosense_app` login | built + tested |
 | Text encryption | people's own words and birth date, `server/db/crypto.py`; disk encryption via Supabase | built + tested, on when `IMMUNOSENSE_PHI_KEY` is set |
 | Safe start | on Render, refuses to start with an unsafe setting (`Settings.check_production`) | built + tested |
+| Security layer | refuses signed-out sessions at once; notes new devices and unusually busy sessions, blocks nothing for being odd (`server/api/guard.py`) | built + tested, watch-only |
 | Input limits | 64 KB per request, 2,000 characters per text field | built + tested |
 | Logs | no names, ids, words or results | built + tested |
 | Website lock-down | browser may only run our code and only talk to our API and Supabase (`web/vite.config.ts`) | built + tested |
@@ -89,6 +90,15 @@ Tested controls link to `server/tests/test_security.py`.
 
 5. **LightGBM CVE-2026-92786** has no fix yet. It needs a harmful model file. The API
    only loads models from our own private Hugging Face repo.
+
+## Security layer: decisions (28 Dec 2026)
+
+- Watch-only for at least two weeks of real use before it asks anyone to sign in again.
+- It never locks anyone out for good, and lets requests through if it breaks.
+- Fixed rules people can read. No AI decides who is an attacker.
+- It keeps counts, times and the kind of device ("Chrome on Windows"). No addresses, no exact location, nothing people wrote.
+- Password guessing happens at Supabase, before requests reach us, so Supabase's own limits handle it.
+- Next: decoy records, then a read-only switch that a person turns on.
 
 ## Changing passwords and keys
 

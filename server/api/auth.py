@@ -15,10 +15,12 @@ from __future__ import annotations
 
 from functools import lru_cache
 
-from fastapi import Depends, Header, HTTPException, status
+from fastapi import Depends, Header, HTTPException, Request, status
+from starlette.concurrency import run_in_threadpool
 
 from server.api.config import Settings, get_settings
 from server.api.deps import get_settings_dep
+from server.api.guard import SessionEnded
 
 
 class AuthError(HTTPException):
@@ -36,6 +38,10 @@ def _jwks_client(jwks_url: str):
 
 
 def _verify_supabase_jwt(token: str, settings: Settings) -> str:
+    return str(_verified_claims(token, settings)["sub"])
+
+
+def _verified_claims(token: str, settings: Settings) -> dict:
     import jwt  # PyJWT
     if not settings.supabase_jwks_url:
         raise AuthError("Auth not configured (SUPABASE_JWKS_URL missing).")
@@ -56,13 +62,13 @@ def _verify_supabase_jwt(token: str, settings: Settings) -> str:
                             "Sign-in check is unavailable. Please try again.")
     except Exception as exc:  # noqa: BLE001
         raise AuthError(f"Invalid token: {type(exc).__name__}")
-    sub = claims.get("sub")
-    if not sub:
+    if not claims.get("sub"):
         raise AuthError("Token missing 'sub' claim.")
-    return str(sub)
+    return claims
 
 
 async def get_current_user_id(
+    request: Request,
     authorization: str | None = Header(default=None),
     x_dev_user: str | None = Header(default=None),
     settings: Settings = Depends(get_settings_dep),
@@ -83,6 +89,18 @@ async def get_current_user_id(
     if not authorization or not authorization.lower().startswith("bearer "):
         raise AuthError("Missing Bearer token.")
     token = authorization.split(" ", 1)[1].strip()
-    uid = _verify_supabase_jwt(token, settings)
+    guard = request.app.state.guard
+    try:
+        claims = _verified_claims(token, settings)
+    except AuthError:
+        guard.refused_login()
+        raise
+    try:
+        # In a worker thread, because it may ask the database.
+        await run_in_threadpool(guard.check, claims, request.method, request.headers.get("User-Agent"))
+    except SessionEnded:
+        raise AuthError("session_ended")  # the apps look for this exact word
+    uid = str(claims["sub"])
+    request.state.session_id = str(claims.get("session_id") or "")
     set_current_user(uid)
     return uid
