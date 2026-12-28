@@ -113,7 +113,7 @@ def log_meal(body: MealLogIn, user_id: str = Depends(get_current_user_id),
         s.add(DietaryLog(
             log_id=log_id, user_id=user_id, bucket_id=bucket_id, meal_at=ts,
             source=body.source, description=body.description,
-            photo_id=uuid.UUID(body.photo_id) if body.photo_id else None,
+            photo_id=body.photo_id,
         ))
         _audit(s, user_id, "write", "health.dietary_logs")
         s.commit()
@@ -187,7 +187,7 @@ def environment_check(body: dict, user_id: str = Depends(get_current_user_id),
     Reuses the Phase 2 builder. This same endpoint later powers mobile travel
     alerts. Not diagnostic — an environmental heads-up, not a medical prediction.
     """
-    query = (body.get("location") or "").strip()
+    query = str(body.get("location") or "").strip()[:120]
     if not query:
         return {"error": "Please provide a location (city or zip)."}
 
@@ -204,7 +204,7 @@ def environment_check(body: dict, user_id: str = Depends(get_current_user_id),
             lat=lat, lon=lng, target_date=_date.today().isoformat(), label=label,
         )
     except Exception as exc:  # noqa: BLE001
-        log.warning(f"environment check failed for {label}: {exc}")
+        log.warning(f"environment check failed: {type(exc).__name__}")
         return {"error": "Couldn't retrieve environmental data for that location right now."}
 
     # Build a calm, user-facing readout. Surface the raw feature values + any
@@ -430,7 +430,7 @@ def list_photos(user_id: str = Depends(get_current_user_id),
 
 
 @router.get("/photo/{photo_id}")
-def photo_view_url(photo_id: str, user_id: str = Depends(get_current_user_id),
+def photo_view_url(photo_id: uuid.UUID, user_id: str = Depends(get_current_user_id),
                    sf=Depends(get_session_factory), settings=Depends(get_settings_dep)):
     """Return a short-lived signed URL to VIEW a photo the user owns.
 
@@ -441,7 +441,7 @@ def photo_view_url(photo_id: str, user_id: str = Depends(get_current_user_id),
     from fastapi import HTTPException
     with user_session(sf, user_id) as s:
         row = s.execute(
-            select(Photo).where(Photo.photo_id == uuid.UUID(photo_id),
+            select(Photo).where(Photo.photo_id == photo_id,
                                 Photo.user_id == user_id)
         ).scalar_one_or_none()
         if row is None:
@@ -456,6 +456,13 @@ def photo_view_url(photo_id: str, user_id: str = Depends(get_current_user_id),
             "trace_id": get_trace_id()}
 
 
+def _storage_headers(settings) -> dict:
+    # Supabase's newer secret keys (sb_secret_...) are read from "apikey". They are
+    # accepted as a Bearer value only when both match, which also suits the old key.
+    key = settings.supabase_service_role_key.strip()
+    return {"apikey": key, "Authorization": f"Bearer {key}", "Content-Type": "application/json"}
+
+
 def _supabase_signed_view_url(settings, storage_key: str, expires_in: int = 3600) -> str:
     """Mint a short-lived signed DOWNLOAD url for a private-bucket object."""
     from fastapi import HTTPException
@@ -468,13 +475,12 @@ def _supabase_signed_view_url(settings, storage_key: str, expires_in: int = 3600
     try:
         resp = httpx.post(
             endpoint,
-            headers={"Authorization": f"Bearer {settings.supabase_service_role_key.strip()}",
-                     "Content-Type": "application/json"},
+            headers=_storage_headers(settings),
             json={"expiresIn": expires_in},
             timeout=10.0,
         )
-    except httpx.HTTPError as e:
-        raise HTTPException(status_code=502, detail=f"Storage service unreachable: {e}")
+    except httpx.HTTPError:
+        raise HTTPException(status_code=502, detail="Photo storage is unavailable.")
     if resp.status_code != 200:
         raise HTTPException(status_code=502, detail=f"Could not sign view URL ({resp.status_code}).")
     signed = resp.json().get("signedURL") or resp.json().get("signedUrl", "")
@@ -503,15 +509,12 @@ def _supabase_signed_upload_url(settings, storage_key: str) -> str:
     try:
         resp = httpx.post(
             endpoint,
-            headers={
-                "Authorization": f"Bearer {settings.supabase_service_role_key.strip()}",
-                "Content-Type": "application/json",
-            },
+            headers=_storage_headers(settings),
             json={},  # Supabase storage rejects an empty body when content-type is JSON
             timeout=10.0,
         )
-    except httpx.HTTPError as e:
-        raise HTTPException(status_code=502, detail=f"Storage service unreachable: {e}")
+    except httpx.HTTPError:
+        raise HTTPException(status_code=502, detail="Photo storage is unavailable.")
     if resp.status_code not in (200, 201):
         raise HTTPException(status_code=502,
                             detail=f"Could not create upload URL ({resp.status_code}).")

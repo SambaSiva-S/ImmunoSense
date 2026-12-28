@@ -134,14 +134,14 @@ class EvaluationService:
                 select(Profile).where(Profile.user_id == user_id)
             ).scalar_one_or_none()
         if prof is None:
-            log.warning(f"no profile for {user_id}; agents use default demographics")
+            log.warning(f"no profile; agents use default demographics")
             return None, None, None
         age = _age_from_dob(getattr(prof, "date_of_birth", None))
         sex = getattr(prof, "sex", None)
         bmi = _bmi(getattr(prof, "height_cm", None), getattr(prof, "weight_kg", None))
         missing = [n for n, v in (("age", age), ("sex", sex), ("bmi", bmi)) if v is None]
         if missing:
-            log.warning(f"{user_id} missing demographics {missing}; agents use defaults for those")
+            log.warning(f"missing demographics {missing}; agents use defaults for those")
         return age, sex, bmi
 
     def build_user_bucket(self, user_id: str, ts: datetime, date: str) -> UserBucket:
@@ -215,7 +215,7 @@ class EvaluationService:
                 )
                 ub.add(AgentData("agent3_environment", env_summary, produced_at=ts))
         except Exception as exc:  # noqa: BLE001
-            log.warning(f"environment agent skipped for {user_id}: {exc}")
+            log.warning(f"environment agent skipped: {type(exc).__name__}")
 
         return ub
 
@@ -230,8 +230,7 @@ class EvaluationService:
         report = conductor.evaluate_bucket(ub)
         self._persist_report(report)
         log.info(
-            f"evaluated bucket {ub.bucket_id} for {user_id}: "
-            f"prob={report.flare_probability} conf={report.confidence_level.value}"
+            f"evaluated: conf={report.confidence_level.value}"  # no person or result in the logs
         )
         return report
 

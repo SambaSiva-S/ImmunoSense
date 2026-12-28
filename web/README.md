@@ -21,7 +21,7 @@ Copy the example env and fill it in:
 
 ## 2. Start the API (in your "live" terminal, from the project root)
 
-    set DATABASE_URL=postgresql://postgres:Strivehard_2026@db.vsqdjxamurvoxafuokct.supabase.co:5432/postgres
+    set DATABASE_URL=postgresql://postgres:<your-db-password>@db.vsqdjxamurvoxafuokct.supabase.co:5432/postgres
     set DEV_AUTH=0
     set SUPABASE_JWKS_URL=https://vsqdjxamurvoxafuokct.supabase.co/auth/v1/.well-known/jwks.json
     set CORS_ORIGINS=http://localhost:5173,http://127.0.0.1:5173
@@ -35,7 +35,7 @@ Copy the example env and fill it in:
 Open http://localhost:5173
 
 ## What to test (the loop)
-1. Sign in with the test user (test@immunosense.dev / Continue_2026), or create one.
+1. Sign in with the test user (test@immunosense.dev / <test-password>), or create one.
 2. Daily check-in: set energy, tap moods, optional note → Continue.
 3. You should land on the Reflection screen with a confidence-aware result
    (likely the "Building / not enough data" state at first — that's correct).

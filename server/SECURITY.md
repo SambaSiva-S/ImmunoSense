@@ -16,16 +16,21 @@ Tested controls link to `server/tests/test_security.py`.
 | CORS | strict origin allowlist | built + tested |
 | Rate limiting | per-IP/user, esp. auth + evaluate | built + tested |
 | Security headers | CSP, HSTS, X-Frame-Options, etc. | built + tested |
-| Row-Level Security | DB-level per-user guard (defense in depth) | designed, not enabled |
-| Encryption at rest | EncryptedString seam (passthrough Phase 1); disk encryption via Supabase | partial |
+| Row-Level Security | DB-level per-user guard, restricted `immunosense_app` login | built + tested |
+| Text encryption | people's own words and birth date, `server/db/crypto.py`; disk encryption via Supabase | built + tested, on when `IMMUNOSENSE_PHI_KEY` is set |
+| Safe start | on Render, refuses to start with an unsafe setting (`Settings.check_production`) | built + tested |
+| Input limits | 64 KB per request, 2,000 characters per text field | built + tested |
+| Logs | no names, ids, words or results | built + tested |
+| Website lock-down | browser may only run our code and only talk to our API and Supabase (`web/vite.config.ts`) | built + tested |
+| Secrets in code | a test fails if a password or key is committed | built + tested |
 
 ## Threat model by entry point
 
 ### Authentication (the front door)
 - Threats: missing/forged/expired tokens, blank-user auth.
 - Controls: JWKS signature verification; `sub` claim → user_id; 401 on any
-  failure. Dev-bypass (`X-Dev-User`) ONLY when `DEV_AUTH=1` — production sets
-  `DEV_AUTH=0`.
+  failure. Dev-bypass (`X-Dev-User`) ONLY when `DEV_AUTH=1`. It is off by
+  default, and the server does not start on Render with it on.
 - Tested: `TestAuthentication`.
 
 ### Authorization / IDOR / BOLA
@@ -54,9 +59,8 @@ Tested controls link to `server/tests/test_security.py`.
 - Threats: oversized payloads; rapid evaluate calls running up Claude API cost.
 - Controls (current): server doesn't crash on large input; rate limiting now
   caps request volume per client (tighter on evaluate/flare/consent).
-- TODO: explicit length cap on free-text fields; a per-user daily evaluation
-  budget once the live TFM is wired.
-- Partially tested: `TestInputBounds` (no 500 on large input — placeholder).
+- TODO: a per-user daily evaluation budget once the live TFM is wired.
+- Tested: `test_protection.py`.
 
 ### Photo upload
 - Threats: malicious file content; EXIF location leakage; oversized uploads.
@@ -73,21 +77,35 @@ Tested controls link to `server/tests/test_security.py`.
    or logged externally. Fix = hash/opaque bucket_id, decoupled from user_id.
    Deferred: touches the library bucketing core (+752 tests), data layer, API.
 
-2. **Enable RLS** on the `health` schema (and `identity`/`audit`). The API
-   enforces per-user access today; RLS adds DB-level defense in depth so an API
-   bug can't cause cross-user reads. A Supabase SQL step.
+2. **What encryption does not cover.** Numbers (pain, sleep, lab values), the home
+   area and meal photos are not encrypted by the app. Row-level security, the login
+   and Supabase's disk encryption protect them.
 
-3. **Rotate shared secrets.** The dev DB password and a test-user password were
-   shared during setup. Rotate both before any real data. Use a secrets manager
-   / env vars; never commit secrets (`token.txt`, `*.db` are gitignored).
+3. **Account and data deletion.** People can't delete their data themselves yet.
+   Needed before real users and for both app stores.
 
-4. **CORS + rate limit + security headers** — DONE (increment 2). Configure
-   `CORS_ORIGINS` with your front-end origin(s) before the UI connects; tune
-   `RATE_LIMIT_*` env vars as needed. Rate limiter is in-memory (per-process);
-   for multi-instance deployment move counters to a shared store (e.g. Redis).
+4. **Rate limiter is in-memory** (per process). Move the counters to a shared store
+   if the API ever runs on more than one instance.
 
-5. **Field-level encryption** (activate the EncryptedString seam) — Phase 2 /
-   clinical upgrade.
+5. **LightGBM CVE-2026-92786** has no fix yet. It needs a harmful model file. The API
+   only loads models from our own private Hugging Face repo.
+
+## Changing passwords and keys
+
+Keep the originals in a password manager. Never put one in a chat, a file or a
+command. Use letters and numbers only, because other characters break database addresses.
+
+| What | Where to change it | Where it is used |
+|---|---|---|
+| Database owner password | Supabase > Database settings | Render `DATABASE_URL`, GitHub environment `production` |
+| App database password | Supabase SQL editor (`ALTER ROLE immunosense_app ...`) | Render `APP_DATABASE_URL` |
+| Supabase secret key | Supabase > API keys | Render `SUPABASE_SERVICE_ROLE_KEY` |
+| Text encryption key | make a new one; move the current one to `IMMUNOSENSE_PHI_KEY_OLD` | Render `IMMUNOSENSE_PHI_KEY` |
+
+Turn encryption on in this order: run "Update database" (apply), then add the key.
+The server refuses to start with the key if the database is not ready.
+
+**If the encryption key is lost, the encrypted text can never be read again.**
 
 ## LLM red-teaming
 

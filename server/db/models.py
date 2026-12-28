@@ -1,6 +1,6 @@
 """SQLAlchemy models for the four schemas: identity, health, reference, audit.
 
-PHI columns use EncryptedString (the encryption seam — passthrough in Phase 1).
+People's own words use EncryptedString (server/db/crypto.py).
 Everything operational keys on user_id (the locked identifier). Email lives ONLY
 in identity.users. This mirrors the data model in ARCHITECTURE_DECISIONS.md.
 
@@ -57,7 +57,7 @@ class User(Base):
     __table_args__ = {"schema": schema_for(SCHEMA_IDENTITY)}
 
     user_id: Mapped[str] = mapped_column(String(128), primary_key=True)
-    email: Mapped[str] = mapped_column(EncryptedString(320), unique=True)  # PHI
+    email: Mapped[str] = mapped_column(String(320), unique=True)  # must stay searchable; Supabase Auth holds the real one
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
 
@@ -69,7 +69,7 @@ class Profile(Base):
     user_id: Mapped[str] = mapped_column(String(128), primary_key=True)
     display_name: Mapped[str | None] = mapped_column(String(120), nullable=True)
     disease: Mapped[str | None] = mapped_column(String(64), nullable=True)  # "SLE", "RA"
-    date_of_birth: Mapped[str | None] = mapped_column(EncryptedString(32), nullable=True)  # PHI
+    date_of_birth: Mapped[str | None] = mapped_column(EncryptedString, nullable=True)  # PHI
     # Demographics the biomarker + dietary agents need for percentile baselines.
     # Stored canonical (cm, kg); BMI is derived, never stored, so it can't drift.
     sex: Mapped[int | None] = mapped_column(Integer, nullable=True)  # 1=male, 2=female (NHANES coding)
@@ -135,7 +135,7 @@ class BucketReport(Base):
     severity_band: Mapped[str | None] = mapped_column(String(16), nullable=True)
     matched_patterns: Mapped[dict] = mapped_column(JSONType, default=list)
     decision: Mapped[dict | None] = mapped_column(JSONType, nullable=True)  # PHI
-    explanation: Mapped[str | None] = mapped_column(EncryptedString(4000), nullable=True)  # PHI
+    explanation: Mapped[str | None] = mapped_column(EncryptedString, nullable=True)  # PHI
     calibration_version: Mapped[str | None] = mapped_column(String(16), nullable=True)
     trace_id: Mapped[str] = mapped_column(String(64), default="")
 
@@ -160,7 +160,7 @@ class SymptomLog(Base):
     wellness_severity: Mapped[float | None] = mapped_column(Float, nullable=True)
     phq8_score: Mapped[float | None] = mapped_column(Float, nullable=True)
     gad7_score: Mapped[float | None] = mapped_column(Float, nullable=True)
-    free_text: Mapped[str | None] = mapped_column(EncryptedString(2000), nullable=True)  # PHI
+    free_text: Mapped[str | None] = mapped_column(EncryptedString, nullable=True)  # PHI
 
 
 class DietaryLog(Base):
@@ -172,7 +172,7 @@ class DietaryLog(Base):
     bucket_id: Mapped[str] = mapped_column(String(128), index=True)
     meal_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
     source: Mapped[str] = mapped_column(String(24), default="tap")  # tap|text|voice|photo
-    description: Mapped[str | None] = mapped_column(EncryptedString(2000), nullable=True)  # PHI
+    description: Mapped[str | None] = mapped_column(EncryptedString, nullable=True)  # PHI
     photo_id: Mapped[uuid.UUID | None] = mapped_column(GUID, nullable=True)
     payload: Mapped[dict] = mapped_column(JSONType, default=dict)  # structured food data
 
@@ -217,7 +217,7 @@ class Photo(Base):
     uploaded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
     content_type: Mapped[str] = mapped_column(String(64), default="image/jpeg")
     size_bytes: Mapped[int] = mapped_column(Integer, default=0)
-    user_description: Mapped[str | None] = mapped_column(EncryptedString(2000), nullable=True)  # PHI
+    user_description: Mapped[str | None] = mapped_column(EncryptedString, nullable=True)  # PHI
     is_deleted: Mapped[bool] = mapped_column(Boolean, default=False)
     deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 

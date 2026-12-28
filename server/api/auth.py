@@ -47,6 +47,7 @@ def _verify_supabase_jwt(token: str, settings: Settings) -> str:
             algorithms=["RS256", "ES256"],
             audience=settings.supabase_jwt_audience,
             leeway=30,  # seconds, for clocks that differ slightly
+            options={"require": ["exp", "sub"]},
         )
     except jwt.PyJWKClientConnectionError:
         # Supabase is unreachable, so the login can't be checked. That is not a bad

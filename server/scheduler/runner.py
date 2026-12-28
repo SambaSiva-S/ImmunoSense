@@ -70,7 +70,7 @@ class SchedulerRunner:
                 self._last_runs[user_id] = now_utc
                 evaluated.append(user_id)
             except Exception as exc:  # noqa: BLE001 — one user's failure mustn't stop the rest
-                log.error(f"scheduled eval failed for {user_id}: {type(exc).__name__}: {exc}")
+                log.error(f"scheduled eval failed: {type(exc).__name__}")
                 errored.append(user_id)
 
         summary = {
