@@ -69,7 +69,7 @@ class EvaluationService:
             except Exception as exc:  # noqa: BLE001
                 log.error(f"Dietary cache load failed; dietary disabled: {exc}")
         # Trained biomarker models: loaded once here, shared by every evaluation.
-        self._crp_baseline, self._biomarker_layer2 = load_biomarker_models(settings)
+        self._crp_baseline, self._biomarker_layer2, self.model_version = load_biomarker_models(settings)
 
     def _symptoms_agent(self, user_id: str, disease: str, date: str) -> SymptomsMoodAgent:
         """A symptoms agent that already knows this user's last few weeks.

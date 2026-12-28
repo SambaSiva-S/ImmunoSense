@@ -21,6 +21,8 @@ jobs:
   train:
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    outputs:
+      version: ${{ steps.publish.outputs.version }}
     env:
       HF_TOKEN: ${{ secrets.HF_TOKEN }}
       XLSX: data/rheumatic/Rheumatic and Autoimmune Disease Dataset.xlsx
@@ -46,5 +48,46 @@ jobs:
         if: env.HF_TOKEN == ''
         run: echo "::warning::Models passed, but were not published because the HF_TOKEN secret is not set."
       - name: Publish to Hugging Face
+        id: publish
         if: env.HF_TOKEN != '' && github.ref == 'refs/heads/main'
         run: python -m ml.publish_models --repo siverse/immunosense-models
+
+  # The API loads models only when it starts, so start it again with the new ones.
+  reload:
+    needs: train
+    if: needs.train.outputs.version != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      actions: read
+    steps:
+      - name: Wait for this commit's own tests and deploy
+        # Never deploys code that failed its tests, and never interrupts a deploy.
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for i in $(seq 1 80); do
+            result=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow tests.yml --branch main --commit "$GITHUB_SHA" --limit 1 --json status,conclusion --jq '.[0] | "\(.status) \(.conclusion)"')
+            case "$result" in
+              "completed success") exit 0 ;;
+              completed*) echo "::error::The models are published, but this commit did not pass, so the API was not restarted. It will load them at its next deploy."; exit 1 ;;
+            esac
+            sleep 30
+          done
+          echo "::error::Timed out waiting for Test and deploy."; exit 1
+      - name: Restart the API
+        env:
+          HOOK: ${{ secrets.RENDER_DEPLOY_HOOK_URL }}
+          API_URL: ${{ vars.API_URL || 'https://immunosense-api.onrender.com' }}
+          VERSION: ${{ needs.train.outputs.version }}
+        run: |
+          if curl -fsS --max-time 90 "$API_URL/health" | grep -q "$VERSION"; then echo "Already using these models."; exit 0; fi
+          test -n "$HOOK" || { echo "::error::The RENDER_DEPLOY_HOOK_URL secret is not set."; exit 1; }
+          curl -fsS --max-time 60 -o /dev/null -X POST "${HOOK}&ref=${GITHUB_SHA}"
+
+  live:
+    needs: [train, reload]
+    uses: ./.github/workflows/check-live.yml
+    with:
+      commit: ${{ github.sha }}
+      models: ${{ needs.train.outputs.version }}

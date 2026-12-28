@@ -8,6 +8,9 @@ on:
       commit:
         type: string
         default: ""
+      models:
+        type: string
+        default: ""
   schedule:
     - cron: "17 14 * * *"
   workflow_dispatch:
@@ -21,13 +24,14 @@ jobs:
     env:
       API_URL: ${{ vars.API_URL || 'https://immunosense-api.onrender.com' }}
       WANT: ${{ inputs.commit }}
+      WANT_MODELS: ${{ inputs.models }}
     steps:
       - name: Wait for a healthy API on the right version
         run: |
           for i in $(seq 1 80); do
             body=$(curl -fsS --max-time 60 "$API_URL/health" || true)
             if echo "$body" | grep -q '"status":"ok"'; then
-              if [ -z "$WANT" ] || echo "$body" | grep -q "$WANT"; then echo "$body"; exit 0; fi
+              if echo "$body" | grep -q "$WANT" && echo "$body" | grep -q "$WANT_MODELS"; then echo "$body"; exit 0; fi
             fi
             sleep 15
           done

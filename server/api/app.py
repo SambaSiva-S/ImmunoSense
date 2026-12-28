@@ -78,7 +78,8 @@ def create_app(session_factory: sessionmaker | None = None,
     @app.get("/health")
     def health():
         return {"status": "ok", "service": "immunosense-api", "version": "0.1.0",
-                "commit": os.environ.get("RENDER_GIT_COMMIT", "")}
+                "commit": os.environ.get("RENDER_GIT_COMMIT", ""),
+                "models": app.state.service.model_version or "none"}
 
     return app
 

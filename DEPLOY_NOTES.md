@@ -107,7 +107,7 @@ rotate them. Your call — but "later" gets real once the API is public.
 | Workflow | Runs | Does |
 |---|---|---|
 | Test and deploy | every pull request and merge | agent, API, Postgres and website checks; after a merge, tells Render to deploy and checks the live API |
-| Train and publish models | when training code or data changes on main, or by hand | train, check quality, publish to Hugging Face |
+| Train and publish models | when training code or data changes on main, or by hand | train, check quality, publish to Hugging Face, then restart the API so it uses them |
 | Update database | by hand only | shows or applies migrations on Supabase |
 | Check live site | after each deploy and once a day | checks the API is healthy and needs a login |
 

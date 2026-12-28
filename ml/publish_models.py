@@ -41,6 +41,9 @@ def main() -> int:
         pass
     api.create_tag(a.repo, tag="production", revision=commit.oid)
     print(f"Published {commit.oid} and tagged it production.")
+    if os.environ.get("GITHUB_OUTPUT"):
+        with open(os.environ["GITHUB_OUTPUT"], "a") as f:
+            f.write(f"version={commit.oid}\n")
     return 0
 
 
