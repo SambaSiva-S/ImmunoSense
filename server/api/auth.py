@@ -30,7 +30,9 @@ class AuthError(HTTPException):
 def _jwks_client(jwks_url: str):
     # Imported lazily so the module loads without PyJWT's crypto extras in dev.
     import jwt  # PyJWT
-    return jwt.PyJWKClient(jwks_url)
+    # Keep Supabase's public keys for a day. A token signed with a new key makes
+    # the client fetch again, so key changes still work.
+    return jwt.PyJWKClient(jwks_url, lifespan=24 * 3600)
 
 
 def _verify_supabase_jwt(token: str, settings: Settings) -> str:
@@ -44,7 +46,13 @@ def _verify_supabase_jwt(token: str, settings: Settings) -> str:
             signing_key.key,
             algorithms=["RS256", "ES256"],
             audience=settings.supabase_jwt_audience,
+            leeway=30,  # seconds, for clocks that differ slightly
         )
+    except jwt.PyJWKClientConnectionError:
+        # Supabase is unreachable, so the login can't be checked. That is not a bad
+        # login: a 401 here would make the apps ask people to sign in again.
+        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE,
+                            "Sign-in check is unavailable. Please try again.")
     except Exception as exc:  # noqa: BLE001
         raise AuthError(f"Invalid token: {type(exc).__name__}")
     sub = claims.get("sub")

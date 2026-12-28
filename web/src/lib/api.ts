@@ -6,8 +6,8 @@ const BASE = import.meta.env.VITE_API_BASE_URL as string;
 /** Get the current access token from the Supabase session. */
 async function authHeader(): Promise<Record<string, string>> {
   const { data } = await supabase.auth.getSession();
-  const token = data.session?.access_token;
-  return token ? { Authorization: `Bearer ${token}` } : {};
+  if (!data.session) throw new Error("We can't connect right now. Please try again in a moment.");
+  return { Authorization: `Bearer ${data.session.access_token}` };
 }
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
@@ -16,7 +16,15 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     ...(await authHeader()),
     ...(init?.headers as Record<string, string> | undefined),
   };
-  const res = await fetch(`${BASE}${path}`, { ...init, headers });
+  let res = await fetch(`${BASE}${path}`, { ...init, headers });
+  if (res.status === 401) {
+    // The login may have just expired. Renew it once and try again.
+    const { data } = await supabase.auth.refreshSession();
+    if (data.session) {
+      headers.Authorization = `Bearer ${data.session.access_token}`;
+      res = await fetch(`${BASE}${path}`, { ...init, headers });
+    }
+  }
   if (!res.ok) {
     let detail = `${res.status} ${res.statusText}`;
     try {

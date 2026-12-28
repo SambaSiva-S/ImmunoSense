@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import type { Session } from "@supabase/supabase-js";
-import { supabase } from "./lib/supabase";
+import { arrivedByLink, savedSession, supabase } from "./lib/supabase";
 import { Auth } from "./screens/Auth";
 import { NewPassword } from "./screens/NewPassword";
 import { CheckIn } from "./screens/CheckIn";
@@ -24,12 +24,19 @@ export function App() {
   const [needsOnboarding, setNeedsOnboarding] = useState(false);
 
   useEffect(() => {
-    supabase.auth.getSession().then(({ data }) => {
-      setSession(data.session);
+    // Open straight away with the saved login; it is renewed in the background.
+    const saved = arrivedByLink ? null : savedSession();
+    if (saved) {
+      setSession(saved);
       setReady(true);
-    });
+    } else {
+      supabase.auth.getSession().then(({ data }) => {
+        setSession(data.session);
+        setReady(true);
+      });
+    }
     const { data: sub } = supabase.auth.onAuthStateChange((event, s) => {
-      setSession(s);
+      if (s || event === "SIGNED_OUT") setSession(s); // only a real sign-out ends the login
       if (event === "PASSWORD_RECOVERY") setRecovering(true);
       if (event === "SIGNED_OUT") setRecovering(false);
     });
@@ -37,12 +44,15 @@ export function App() {
   }, []);
 
   // On sign-in, check whether the profile has a condition; if not, onboard.
+  // Depends on the user, not the session: the session object changes every time
+  // the login is refreshed, and that must not interrupt what someone is doing.
+  const userId = session?.user.id;
   useEffect(() => {
-    if (!session) return;
+    if (!userId) return;
     api.me()
       .then((m) => setNeedsOnboarding(!m.disease))
       .catch(() => setNeedsOnboarding(false)); // if /me fails, don't block the app
-  }, [session]);
+  }, [userId]);
 
   if (!ready) {
     return (

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { emailLinkFailed, supabase } from "../lib/supabase";
+import { emailLinkFailed, returnError, supabase } from "../lib/supabase";
 import { Dragonfly } from "../components/Dragonfly";
 
 type Mode = "signin" | "signup" | "forgot";
@@ -8,9 +8,7 @@ export function Auth() {
   const [mode, setMode] = useState<Mode>(emailLinkFailed ? "forgot" : "signin");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [error, setError] = useState<string | null>(
-    emailLinkFailed ? "That link has expired or was already used. Send yourself a new one." : null,
-  );
+  const [error, setError] = useState<string | null>(returnError);
   const [busy, setBusy] = useState(false);
   const [info, setInfo] = useState<string | null>(null);
 
@@ -18,6 +16,21 @@ export function Auth() {
     setMode(next);
     setError(null);
     setInfo(null);
+  }
+
+  async function google() {
+    setError(null);
+    setInfo(null);
+    setBusy(true);
+    // Creates the account on first use. The browser leaves this page and comes back signed in.
+    const { error } = await supabase.auth.signInWithOAuth({
+      provider: "google",
+      options: { redirectTo: window.location.origin, queryParams: { prompt: "select_account" } },
+    });
+    if (error) {
+      setError("Google sign-in didn't start. Please try again.");
+      setBusy(false);
+    }
   }
 
   async function submit() {
@@ -65,6 +78,13 @@ export function Auth() {
 
       {error && <div className="err">{error}</div>}
       {info && <div className="err" style={{ background: "var(--sage-wash)", borderColor: "#e2e6da", color: "var(--sage-deep)" }}>{info}</div>}
+
+      {mode !== "forgot" && (
+        <>
+          <button className="btn-google" onClick={google} disabled={busy}>Continue with Google</button>
+          <div className="or">or use email</div>
+        </>
+      )}
 
       <input
         className="field"
