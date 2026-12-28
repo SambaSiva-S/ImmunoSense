@@ -41,16 +41,19 @@ def resolve_model_dir(settings: Settings) -> Optional[Path]:
 
 
 def load_biomarker_models(settings: Settings) -> tuple:
-    """Return (crp_baseline, layer2_bundle); either may be None."""
+    """Return (crp_baseline, layer2_bundle, version); any may be None.
+
+    version is the Hugging Face commit the models came from ("local" for MODEL_DIR).
+    """
     try:
         root = resolve_model_dir(settings)
         if root is None:
             log.info("No trained models configured; biomarker agent runs without them.")
-            return None, None
+            return None, None, None
         baseline = CRPBaseline.load(root / "agent1_layer1")
     except Exception as exc:  # noqa: BLE001
         log.error(f"Trained models not loaded; biomarker runs without them: {exc}")
-        return None, None
+        return None, None, None
 
     layer2 = None
     if settings.enable_biomarker_layer2:
@@ -60,4 +63,5 @@ def load_biomarker_models(settings: Settings) -> tuple:
         except Exception as exc:  # noqa: BLE001
             log.error(f"Layer 2 not loaded: {exc}")
     log.info(f"Trained biomarker models loaded (layer1=yes, layer2={'yes' if layer2 else 'no'})")
-    return baseline, layer2
+    # Hugging Face stores each download in a folder named after its commit.
+    return baseline, layer2, "local" if settings.model_dir else root.name
