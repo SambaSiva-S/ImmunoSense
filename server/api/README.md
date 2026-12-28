@@ -44,7 +44,7 @@ Expect `RESULT: 19/19` and `20 passed`.
 | Var | Default | Purpose |
 |---|---|---|
 | `DATABASE_URL` | sqlite dev file | Postgres/Supabase URL in prod |
-| `DEV_AUTH` | `1` | `0` in prod to require real JWT |
+| `DEV_AUTH` | `0` | `1` for local work without Supabase. Refused on Render |
 | `SUPABASE_JWKS_URL` | — | Supabase project's JWKS endpoint (prod) |
 | `SUPABASE_JWT_AUD` | `authenticated` | JWT audience claim |
 | `DIETARY_DENSITY_CACHE` | — | path to density.pkl (enables dietary) |

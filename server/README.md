@@ -60,7 +60,7 @@ The migration's `env.py` auto-creates the four schemas (`identity`, `health`,
 - All 16 tables + the migration (upgrade and downgrade)
 - `PostgresEventLog` drop-in parity with the real Conductor
 - The reference seeder
-- The PHI encryption seam (passthrough in Phase 1)
+- Encryption of people's own words
 - Audit logging on writes
 
 **Needs your Supabase project (cannot be verified without your credentials):**
@@ -77,14 +77,10 @@ The migration's `env.py` auto-creates the four schemas (`identity`, `health`,
 
 ## The PHI encryption seam
 
-PHI columns use the `EncryptedString` type. In Phase 1 it's a **passthrough**
-(stores plaintext) — but it MARKS every PHI column, so:
-- tooling can enumerate PHI columns (`col.type.is_phi`)
-- enabling encryption later is a config flip (set `IMMUNOSENSE_PHI_KEY` and
-  implement `EncryptedString._encrypt/_decrypt`), with NO schema or model change
-
-This is the "HIPAA-ready, not HIPAA-required in Phase 1" mechanism in concrete
-form.
+Columns holding people's own words use the `EncryptedString` type
+(`server/db/crypto.py`). They are encrypted when `IMMUNOSENSE_PHI_KEY` is set, and
+saved as typed when it isn't, which is fine for local work. See
+[SECURITY.md](SECURITY.md) before adding or changing the key on the live server.
 
 ## What does NOT change in the library
 
