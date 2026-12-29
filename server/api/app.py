@@ -14,21 +14,28 @@ from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy.orm import sessionmaker
 
 from server.api.config import Settings, get_settings
-from server.api.hardening import RateLimitMiddleware, SecurityHeadersMiddleware
+from server.api.guard import SessionGuard
+from server.api.hardening import BodyLimitMiddleware, RateLimitMiddleware, SecurityHeadersMiddleware
 from server.api.routes import router
 from server.api.service import EvaluationService
 from server.api.tracelog import TracelogMiddleware
+from server.db import crypto
 from server.db.base import Base, make_engine
+from server.db.encryption_check import check_room_for_encrypted_text
 
 
 def create_app(session_factory: sessionmaker | None = None,
                settings: Settings | None = None) -> FastAPI:
     settings = settings or get_settings()
+    settings.check_production()
+    encryption_on = crypto.is_on()
 
+    docs = {} if not settings.production else {"docs_url": None, "redoc_url": None, "openapi_url": None}
     app = FastAPI(
         title="ImmunoSense API",
         version="0.1.0",
         description="Phase 1 wellness API — log, evaluate, report.",
+        **docs,
     )
 
     # Middleware order: add inner-to-outer. Starlette runs the LAST-added first,
@@ -42,7 +49,8 @@ def create_app(session_factory: sessionmaker | None = None,
             allow_origins=origins,          # strict allowlist (never "*")
             allow_credentials=True,
             allow_methods=["GET", "POST", "PUT", "OPTIONS"],
-            allow_headers=["Authorization", "Content-Type", "X-Dev-User", "X-Trace-Id"],
+            allow_headers=["Authorization", "Content-Type", "X-Trace-Id"]
+            + (["X-Dev-User"] if settings.dev_auth else []),
             max_age=600,
         )
     app.add_middleware(SecurityHeadersMiddleware, enable_hsts=settings.enable_hsts)
@@ -51,7 +59,9 @@ def create_app(session_factory: sessionmaker | None = None,
         requests=settings.rate_limit_requests,
         window_seconds=settings.rate_limit_window_seconds,
         heavy_requests=settings.rate_limit_heavy_requests,
+        behind_cloudflare=settings.production,
     )
+    app.add_middleware(BodyLimitMiddleware)
 
     # DB wiring
     if session_factory is None:
@@ -65,6 +75,8 @@ def create_app(session_factory: sessionmaker | None = None,
         # Install the connection-level RLS hook so EVERY transaction on this
         # engine sets app.current_user_id from the request context (covers the
         # service + conductor sessions, not just routes). No-op on SQLite.
+        if encryption_on:
+            check_room_for_encrypted_text(engine)
         from server.db.user_context import install_rls_hook
         install_rls_hook(engine)
         session_factory = sessionmaker(bind=engine, expire_on_commit=False, future=True)
@@ -73,13 +85,16 @@ def create_app(session_factory: sessionmaker | None = None,
     app.state.session_factory = session_factory
     app.state.service = EvaluationService(session_factory, settings)
 
+    app.state.guard = SessionGuard(session_factory)
+
     app.include_router(router)
 
     @app.get("/health")
     def health():
         return {"status": "ok", "service": "immunosense-api", "version": "0.1.0",
                 "commit": os.environ.get("RENDER_GIT_COMMIT", ""),
-                "models": app.state.service.model_version or "none"}
+                "models": app.state.service.model_version or "none",
+                "text_encryption": "on" if encryption_on else "off"}
 
     return app
 

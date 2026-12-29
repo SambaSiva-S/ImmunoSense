@@ -62,6 +62,21 @@ def test_upgrade_from_the_live_schema():
     assert r.returncode == 0, "Models changed without a migration:\n" + r.stdout + r.stderr[-1500:]
 
 
+def test_encryption_refuses_to_start_until_the_database_is_ready():
+    """Runs on the live schema, upgraded by the test above."""
+    url = f"{PG}/ci_live"
+    code = ("from server.db.base import make_engine\nfrom server.db import models\n"
+            "from server.db.encryption_check import check_room_for_encrypted_text as c\n"
+            f"c(make_engine({url!r}))")
+    run = lambda: subprocess.run([sys.executable, "-c", code], cwd=ROOT, text=True, capture_output=True,  # noqa: E731
+                                 env={**os.environ, "DATABASE_URL": url})
+    assert run().returncode == 0
+    with make_engine(url).begin() as c:
+        c.execute(text("ALTER TABLE health.symptom_logs ALTER COLUMN free_text TYPE varchar(2000)"))
+    r = run()
+    assert r.returncode != 0 and "symptom_logs.free_text" in r.stderr and "Update database" in r.stderr
+
+
 def test_every_personal_table_has_row_level_security(fresh_url):
     with make_engine(fresh_url).connect() as c:
         missing = c.execute(text("""
@@ -83,5 +98,6 @@ def test_api_scores_as_the_restricted_role_and_keeps_users_apart(fresh_url):
         [sys.executable, "-m", "server.tests.pg_api_check"], cwd=ROOT, text=True,
         capture_output=True, env={
             **os.environ, "DATABASE_URL": fresh_url, "DEV_AUTH": "1",
+            "IMMUNOSENSE_PHI_KEY": "k" * 40,  # with encryption on, as in production
             "APP_DATABASE_URL": f"postgresql://immunosense_app:{APP_PW}@{host}"})
     assert r.returncode == 0, r.stdout + r.stderr[-1500:]

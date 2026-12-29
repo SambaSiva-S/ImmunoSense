@@ -57,12 +57,12 @@ class TestIdentitySeparation:
 
 class TestPHIMarking:
     def test_phi_columns_use_encrypted_type(self):
-        # The free_text / description / explanation / email columns must be PHI-marked.
+        # People's own words are encrypted. Email is not: it has to stay unique.
         assert isinstance(SymptomLog.__table__.c.free_text.type, EncryptedString)
         assert isinstance(DietaryLog.__table__.c.description.type, EncryptedString)
-        assert isinstance(User.__table__.c.email.type, EncryptedString)
+        assert not isinstance(User.__table__.c.email.type, EncryptedString)
 
-    def test_encryption_seam_passthrough_in_phase1(self, session_factory, monkeypatch):
+    def test_without_a_key_text_is_saved_as_typed(self, session_factory, monkeypatch):
         # With no IMMUNOSENSE_PHI_KEY, EncryptedString stores plaintext (no-op).
         monkeypatch.delenv("IMMUNOSENSE_PHI_KEY", raising=False)
         with session_factory() as s:

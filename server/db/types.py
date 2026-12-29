@@ -7,23 +7,19 @@ Two concerns:
    definition use the right native type per engine. We define JSONType and
    GUID so the models read cleanly and work on both.
 
-2. THE PHI ENCRYPTION SEAM (HIPAA-ready, not HIPAA-required in Phase 1).
-   EncryptedString is a column type that, in Phase 1, stores plaintext (a
-   no-op passthrough). The seam exists so that flipping on real encryption
-   later is a configuration change — set IMMUNOSENSE_PHI_KEY and the same
-   columns transparently encrypt/decrypt, with NO schema change and NO model
-   change. This is the concrete realization of "design for HIPAA now, enable
-   later" without paying the cost up front.
+2. ENCRYPTED TEXT — EncryptedString scrambles people's own words before they
+   reach the database, when IMMUNOSENSE_PHI_KEY is set (server/db/crypto.py).
 """
 
 from __future__ import annotations
 
-import os
 import uuid
 
-from sqlalchemy import CHAR, String, TypeDecorator
+from sqlalchemy import CHAR, Text, TypeDecorator
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.types import JSON
+
+from server.db import crypto
 
 
 class GUID(TypeDecorator):
@@ -55,51 +51,20 @@ JSONType = JSON().with_variant(JSONB(), "postgresql")
 
 
 class EncryptedString(TypeDecorator):
-    """PHI column type with a transparent encryption seam.
+    """A column holding someone's own words. Encrypted when IMMUNOSENSE_PHI_KEY is set.
 
-    Phase 1: passthrough (stores plaintext). The column is MARKED as PHI by
-    using this type, so a future audit can enumerate every PHI column, and
-    enabling encryption is a single switch — no migration, no model edit.
-
-    To enable encryption later: set IMMUNOSENSE_PHI_KEY and implement _encrypt
-    / _decrypt (e.g. Fernet). The bind/result hooks already route through them.
+    See server/db/crypto.py. The same text looks different each time it is saved,
+    so these columns can't be searched, sorted or made unique in SQL.
     """
 
-    impl = String
+    impl = Text
     cache_ok = True
 
-    # Marker attribute so tooling can find PHI columns: `col.type.is_phi`.
+    # Marker attribute so tooling can find these columns: `col.type.is_phi`.
     is_phi = True
 
-    def _key(self):
-        return os.environ.get("IMMUNOSENSE_PHI_KEY")
-
-    def _encrypt(self, plaintext: str) -> str:
-        key = self._key()
-        if not key:
-            return plaintext  # Phase 1 no-op
-        # Phase 2: real symmetric encryption goes here (e.g. Fernet(key)).
-        # Intentionally not implemented in Phase 1 to avoid a false sense of
-        # security; the seam is what matters now.
-        raise NotImplementedError(
-            "IMMUNOSENSE_PHI_KEY is set but encryption is not implemented yet. "
-            "Implement EncryptedString._encrypt/_decrypt before enabling."
-        )
-
-    def _decrypt(self, ciphertext: str) -> str:
-        key = self._key()
-        if not key:
-            return ciphertext  # Phase 1 no-op
-        raise NotImplementedError(
-            "IMMUNOSENSE_PHI_KEY is set but decryption is not implemented yet."
-        )
-
     def process_bind_param(self, value, dialect):
-        if value is None:
-            return value
-        return self._encrypt(str(value))
+        return None if value is None else crypto.encrypt(str(value))
 
     def process_result_value(self, value, dialect):
-        if value is None:
-            return value
-        return self._decrypt(value)
+        return None if value is None else crypto.decrypt(value)

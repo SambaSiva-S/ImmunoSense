@@ -1,8 +1,8 @@
 """API configuration, resolved from environment variables.
 
-Phase 1 defaults are dev-friendly (SQLite, dev-auth on) so the whole API runs
-locally and in tests without Supabase. Production sets DATABASE_URL,
-SUPABASE_JWKS_URL, etc., and turns dev-auth off.
+Defaults are safe: a missing setting never opens anything. For local work without
+Supabase, set DEV_AUTH=1. On Render, check_production() stops the server from
+starting with an unsafe setting; the version already running then stays live.
 """
 
 from __future__ import annotations
@@ -10,20 +10,23 @@ from __future__ import annotations
 import os
 from dataclasses import dataclass, field
 
+from sqlalchemy import make_url
+
 
 @dataclass
 class Settings:
     # Database
-    database_url: str = os.environ.get("DATABASE_URL", "sqlite:///immunosense_dev.db")
+    database_url: str = field(
+        default=os.environ.get("DATABASE_URL", "sqlite:///immunosense_dev.db"), repr=False)
     # Runtime connection for the API. If set, the app connects as the restricted
     # `immunosense_app` role (RLS-enforced) instead of the migration/superuser
     # DATABASE_URL. Migrations always use DATABASE_URL (needs role/DDL privileges);
     # the running app uses this. Falls back to database_url if unset (dev/tests).
-    app_database_url: str = os.environ.get("APP_DATABASE_URL", "")
+    app_database_url: str = field(default=os.environ.get("APP_DATABASE_URL", ""), repr=False)
 
     # Auth — when dev_auth is on, an X-Dev-User header stands in for a real JWT.
-    # PRODUCTION MUST set DEV_AUTH=0 and provide SUPABASE_JWKS_URL.
-    dev_auth: bool = os.environ.get("DEV_AUTH", "1") == "1"
+    # Anyone can then act as any user, so it is off unless asked for.
+    dev_auth: bool = os.environ.get("DEV_AUTH", "0") == "1"
     supabase_jwks_url: str | None = os.environ.get("SUPABASE_JWKS_URL")
     supabase_jwt_audience: str = os.environ.get("SUPABASE_JWT_AUD", "authenticated")
 
@@ -31,7 +34,8 @@ class Settings:
     # via env only, never commit it. Used server-side to mint signed upload URLs
     # against a private bucket. Photos are record-only (no AI reads them).
     supabase_url: str | None = os.environ.get("SUPABASE_URL")
-    supabase_service_role_key: str | None = os.environ.get("SUPABASE_SERVICE_ROLE_KEY")
+    supabase_service_role_key: str | None = field(
+        default=os.environ.get("SUPABASE_SERVICE_ROLE_KEY"), repr=False)
     supabase_storage_bucket: str = os.environ.get("SUPABASE_STORAGE_BUCKET", "meal-photos")
 
     # Dietary NHANES cache paths (built once via build_dietary_caches.py).
@@ -76,6 +80,32 @@ class Settings:
     # dev_auth so you can run real JWT auth AND inspect agents while building.
     # MUST be 0 in production — it exposes agent internals.
     enable_debug_endpoint: bool = os.environ.get("ENABLE_DEBUG_ENDPOINT", "0") == "1"
+
+    # Lets the status page read how often security events happened (counts only).
+    control_key: str = field(default=os.environ.get("CONTROL_KEY", ""), repr=False)
+
+    # Render sets RENDER=true on every service it runs.
+    production: bool = os.environ.get("RENDER", "") == "true"
+
+    def check_production(self) -> None:
+        """Refuse to start on Render with a setting that would expose people's data."""
+        if not self.production:
+            return
+        wrong = []
+        if self.dev_auth:
+            wrong.append("DEV_AUTH must be 0")
+        if self.enable_debug_endpoint:
+            wrong.append("ENABLE_DEBUG_ENDPOINT must be 0")
+        if not self.supabase_jwks_url:
+            wrong.append("SUPABASE_JWKS_URL is missing")
+        if "*" in self.cors_origins:
+            wrong.append("CORS_ORIGINS must list exact addresses")
+        # The owner login skips the per-person database rules.
+        login = make_url(self.app_database_url).username if self.app_database_url else None
+        if not (login or "").startswith("immunosense_app"):
+            wrong.append("APP_DATABASE_URL must use the immunosense_app login")
+        if wrong:
+            raise RuntimeError("Not starting, unsafe settings: " + "; ".join(wrong))
 
     def cors_origin_list(self) -> list[str]:
         return [o.strip() for o in self.cors_origins.split(",") if o.strip()]

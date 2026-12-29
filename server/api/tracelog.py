@@ -13,6 +13,7 @@ follow one request end-to-end, including which agent failed if one did.
 from __future__ import annotations
 
 import logging
+import re
 import time
 import traceback
 import uuid
@@ -45,11 +46,16 @@ class _TraceAdapter(logging.LoggerAdapter):
 log = _TraceAdapter(logger, {})
 
 
+def _safe_id(value: str | None) -> str | None:
+    """A caller's own id is saved and logged, so only accept a short plain one."""
+    return value if value and re.fullmatch(r"[A-Za-z0-9_-]{1,64}", value) else None
+
+
 class TracelogMiddleware(BaseHTTPMiddleware):
     """Assigns a trace id, logs request/response, captures unhandled errors."""
 
     async def dispatch(self, request: Request, call_next):
-        trace_id = request.headers.get("X-Trace-Id") or uuid.uuid4().hex[:16]
+        trace_id = _safe_id(request.headers.get("X-Trace-Id")) or uuid.uuid4().hex[:16]
         token = current_trace_id.set(trace_id)
         start = time.monotonic()
         method, path = request.method, request.url.path
@@ -57,9 +63,10 @@ class TracelogMiddleware(BaseHTTPMiddleware):
             response = await call_next(request)
         except Exception as exc:  # noqa: BLE001 — we capture everything here
             elapsed = (time.monotonic() - start) * 1000
+            # The message is left out: it can repeat what someone typed.
             log.error(
-                f"{method} {path} -> UNHANDLED {type(exc).__name__}: {exc} "
-                f"({elapsed:.0f}ms)\n{traceback.format_exc()}"
+                f"{method} {path} -> UNHANDLED {type(exc).__name__} "
+                f"({elapsed:.0f}ms)\n{''.join(traceback.format_tb(exc.__traceback__))}"
             )
             current_trace_id.reset(token)
             return JSONResponse(

@@ -15,7 +15,7 @@ from __future__ import annotations
 import os
 from contextlib import contextmanager
 
-from sqlalchemy import create_engine, MetaData
+from sqlalchemy import create_engine, make_url, MetaData
 from sqlalchemy.orm import DeclarativeBase, sessionmaker
 
 # Schema names (Postgres). On SQLite these become None and tables live in the
@@ -80,7 +80,10 @@ def make_engine(url: str | None = None, echo: bool = False):
     connect_args = {}
     if url.startswith("sqlite"):
         connect_args["check_same_thread"] = False
-    return create_engine(url, echo=echo, future=True, connect_args=connect_args)
+    elif make_url(url).host not in (None, "localhost", "127.0.0.1") and "sslmode=" not in url:
+        connect_args["sslmode"] = "require"  # never talk to a remote database in the clear
+    # hide_parameters keeps what people typed out of error messages and logs.
+    return create_engine(url, echo=echo, future=True, connect_args=connect_args, hide_parameters=True)
 
 
 _engine = None

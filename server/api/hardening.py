@@ -52,12 +52,45 @@ class SecurityHeadersMiddleware(BaseHTTPMiddleware):
         return response
 
 
+class BodyLimitMiddleware:
+    """Refuses very large requests. Photos go straight to storage, so 64 KB is plenty."""
+
+    def __init__(self, app, max_bytes: int = 64 * 1024):
+        self.app, self.max_bytes = app, max_bytes
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http":
+            return await self.app(scope, receive, send)
+        # Read it here, so a missing or false Content-Length can't get around the limit.
+        body, more = b"", True
+        while more:
+            message = await receive()
+            if message["type"] == "http.disconnect":
+                return
+            body += message.get("body", b"")
+            more = message.get("more_body", False)
+            if len(body) > self.max_bytes:
+                return await JSONResponse({"error": "too_large", "detail": "That is too long to save."},
+                                          status_code=413)(scope, receive, send)
+        sent = False
+
+        async def replay():
+            nonlocal sent
+            if sent:
+                return await receive()
+            sent = True
+            return {"type": "http.request", "body": body, "more_body": False}
+
+        await self.app(scope, replay, send)
+
+
 class RateLimitMiddleware(BaseHTTPMiddleware):
     """In-memory sliding-window rate limiter (per IP + user)."""
 
     def __init__(self, app, requests: int = 120, window_seconds: int = 60,
-                 heavy_requests: int = 20):
+                 heavy_requests: int = 20, behind_cloudflare: bool = False):
         super().__init__(app)
+        self.behind_cloudflare = behind_cloudflare
         self.requests = requests
         self.window = window_seconds
         self.heavy_requests = heavy_requests
@@ -66,6 +99,10 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
     def _client_key(self, request: Request) -> str:
         # IP + the dev/user header if present (best-effort identity for keying).
         ip = request.client.host if request.client else "unknown"
+        # On Render that is Render's own address, the same for everyone. Cloudflare,
+        # in front of Render, gives the real one and replaces any the caller sends.
+        if self.behind_cloudflare:
+            ip = request.headers.get("CF-Connecting-IP") or ip
         user = request.headers.get("X-Dev-User") or ""
         # For real JWTs we don't decode here (cheap path); IP is the main key.
         return f"{ip}|{user}"
@@ -82,8 +119,11 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
         key = f"{self._client_key(request)}|{'heavy' if limit == self.heavy_requests else 'std'}"
 
         now = time.monotonic()
-        bucket = self._hits[key]
         cutoff = now - self.window
+        if len(self._hits) > 5000:  # forget callers who have gone quiet
+            for k in [k for k, hits in self._hits.items() if not hits or hits[-1] < cutoff]:
+                del self._hits[k]
+        bucket = self._hits[key]
         while bucket and bucket[0] < cutoff:
             bucket.popleft()
 

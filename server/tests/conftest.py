@@ -27,6 +27,8 @@ os.environ.pop("USE_CLAUDE_TFM", None)
 os.environ.pop("DIETARY_DENSITY_CACHE", None)
 os.environ.pop("DIETARY_FOOD_INDEX_CACHE", None)
 os.environ.pop("SUPABASE_JWKS_URL", None)
+for _name in ("RENDER", "IMMUNOSENSE_PHI_KEY", "IMMUNOSENSE_PHI_KEY_OLD"):
+    os.environ.pop(_name, None)
 
 import pytest
 from sqlalchemy.orm import sessionmaker

@@ -8,7 +8,8 @@ once, server-side.
 
 from __future__ import annotations
 
-from typing import Optional
+import uuid
+from typing import Literal, Optional
 
 from pydantic import BaseModel, Field
 
@@ -17,7 +18,7 @@ from pydantic import BaseModel, Field
 # Requests
 # --------------------------------------------------------------------------- #
 class SymptomLogIn(BaseModel):
-    source: str = "tap"  # tap | text | voice
+    source: str = Field("tap", max_length=24)  # tap | text | voice
     fatigue: Optional[float] = None
     joint_pain: Optional[float] = None
     brain_fog_severity: Optional[float] = None
@@ -28,13 +29,13 @@ class SymptomLogIn(BaseModel):
     wellness_severity: Optional[float] = None
     phq8_score: Optional[float] = None
     gad7_score: Optional[float] = None
-    free_text: Optional[str] = None
+    free_text: Optional[str] = Field(None, max_length=2000)
 
 
 class MealLogIn(BaseModel):
-    source: str = "text"  # text | voice | photo | tap
-    description: str
-    photo_id: Optional[str] = None
+    source: str = Field("text", max_length=24)  # text | voice | photo | tap
+    description: str = Field(max_length=2000)
+    photo_id: Optional[uuid.UUID] = None
 
 
 class BiomarkerLogIn(BaseModel):
@@ -49,17 +50,21 @@ class FlareIn(BaseModel):
 
 
 class ConsentIn(BaseModel):
-    consent_type: str
+    consent_type: str = Field(max_length=32)
     granted: bool
+
+
+class EndSessionsIn(BaseModel):
+    scope: Literal["this", "others"]
 
 
 class ProfileIn(BaseModel):
     disease: Optional[str] = None
     timezone: Optional[str] = None
-    home_query: Optional[str] = None       # user enters a city or US zip; server geocodes it
+    home_query: Optional[str] = Field(None, max_length=120)       # user enters a city or US zip; server geocodes it
     home_lat: Optional[float] = None       # or set coordinates directly (e.g. mobile GPS)
     home_lng: Optional[float] = None
-    home_label: Optional[str] = None       # human-readable, e.g. "Charlotte, NC"
+    home_label: Optional[str] = Field(None, max_length=120)       # human-readable, e.g. "Charlotte, NC"
     sex: Optional[int] = None              # 1=male, 2=female (NHANES coding)
     date_of_birth: Optional[str] = None    # "YYYY-MM-DD"
     height_cm: Optional[float] = None      # canonical; client converts from ft/in
@@ -67,7 +72,7 @@ class ProfileIn(BaseModel):
 
 
 class PhotoRequestIn(BaseModel):
-    content_type: str = "image/jpeg"
+    content_type: Literal["image/jpeg", "image/png", "image/webp", "image/heic"] = "image/jpeg"
 
 
 # --------------------------------------------------------------------------- #
