@@ -142,6 +142,26 @@ input.field:focus { outline: none; border-color: var(--sage); }
 .or { display: flex; align-items: center; gap: 12px; margin: 16px 0; color: var(--ink-soft); font-size: 12.5px; }
 .or::before, .or::after { content: ""; flex: 1; height: 1px; background: var(--line); }
 .muted-link { font-family: inherit; font-size: 13.5px; color: var(--sage-deep); background: none; border: 0; cursor: pointer; text-decoration: underline; }
+/* Just tell me (screens/TellMe.tsx) */
+.tell-link { display: block; width: 100%; margin-top: 18px; padding: 14px 16px; text-align: left; font: inherit; font-size: 14.5px; color: var(--ink); background: var(--sage-wash); border: 1.5px solid var(--sage); border-radius: 16px; cursor: pointer; }
+.tell-link b { display: block; font-weight: 600; }
+textarea.tell { height: 190px; margin: 20px 0 16px; font-size: 16px; }
+.btn-primary.wide { width: 100%; margin-top: 6px; }
+.btn-primary:disabled { opacity: .5; cursor: default; }
+.plain { margin: 16px 0 20px 18px; font-size: 14.5px; } .plain li { margin-top: 8px; }
+.found { border: 0; margin: 20px 0 16px; display: grid; gap: 12px; min-width: 0; }
+.item { border: 1.5px solid var(--line); border-radius: 16px; padding: 14px; font-size: 14.5px; min-width: 0; overflow-wrap: anywhere; }
+.item-top { display: flex; justify-content: space-between; gap: 12px; }
+.item-top button { min-height: 32px; padding: 0 4px; flex: none; }
+.quote { font-family: "Newsreader", serif; font-style: italic; font-size: 16px; color: var(--ink-soft); margin: 2px 0 8px; }
+.need { display: block; font-size: 13.5px; color: var(--ink-soft); margin-top: 8px; }
+.need input.field { display: block; margin: 6px 0 0; }
+.levels { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 5px; }
+.levels button { font: inherit; font-size: 12.5px; min-height: 44px; padding: 0; border: 1.5px solid var(--line); border-radius: 12px; background: var(--surface); color: var(--ink); cursor: pointer; }
+.levels button.sel { background: var(--sage-deep); border-color: var(--sage-deep); color: #fff; }
+.help { margin: 16px 0 4px; padding: 16px; border-radius: 16px; background: var(--clay-wash); border: 1.5px solid var(--clay); font-size: 15px; }
+.help b { font-size: 16.5px; } .help p { margin-top: 4px; }
+
 /* Please wait: two slow turns, then the rings fade and the logo stays (components/DragonflyWait.tsx). */
 .wait { text-align: center; color: var(--ink-soft); font-family: "Newsreader", serif; font-style: italic; padding: 40px 0; animation: wait-in .4s .5s both; }
 .wait-wheel { position: relative; width: 160px; height: 160px; margin: 0 auto 16px; }

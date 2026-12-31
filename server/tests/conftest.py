@@ -24,6 +24,7 @@ os.environ.pop("ENABLE_DEBUG_ENDPOINT", None)  # default off; tests opt in expli
 os.environ.pop("CORS_ORIGINS", None)
 os.environ.pop("ENABLE_HSTS", None)
 os.environ.pop("USE_CLAUDE_TFM", None)
+os.environ.pop("ANTHROPIC_API_KEY", None)
 os.environ.pop("DIETARY_DENSITY_CACHE", None)
 os.environ.pop("DIETARY_FOOD_INDEX_CACHE", None)
 os.environ.pop("SUPABASE_JWKS_URL", None)

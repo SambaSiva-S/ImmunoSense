@@ -14,6 +14,7 @@ from datetime import datetime, timezone
 from fastapi import APIRouter, Depends, Header, HTTPException, Request
 from sqlalchemy import select
 
+from server.ai.understand import Unavailable, understand
 from server.api.auth import get_current_user_id
 from server.api.deps import get_service, get_session_factory, get_settings_dep
 from server.api.schemas import (
@@ -27,6 +28,7 @@ from server.api.schemas import (
     ProfileIn,
     ReportOut,
     SymptomLogIn,
+    UnderstandIn,
     report_to_out,
 )
 from server.api.tracelog import get_trace_id, log
@@ -135,6 +137,29 @@ def log_biomarker(body: BiomarkerLogIn, user_id: str = Depends(get_current_user_
         _audit(s, user_id, "write", "health.biomarker_readings")
         s.commit()
     return LogAck(log_id=str(reading_id), bucket_id=bucket_id, trace_id=get_trace_id())
+
+
+# --------------------------------------------------------------------------- #
+# Understand what someone said. Suggests entries, saves none of them.
+# --------------------------------------------------------------------------- #
+@router.post("/understand")
+def understand_words(body: UnderstandIn, user_id: str = Depends(get_current_user_id),
+                     sf=Depends(get_session_factory), settings=Depends(get_settings_dep)):
+    with user_session(sf, user_id) as s:
+        agreed = s.execute(select(Consent.granted).where(Consent.user_id == user_id)
+                           .where(Consent.consent_type == "ai_understanding")).scalar()
+        if not agreed:
+            raise HTTPException(status_code=403, detail="ai_consent_needed")
+        if not settings.anthropic_api_key:
+            raise HTTPException(status_code=503, detail="ai_off")
+        _audit(s, user_id, "ai", "ai.understand")
+        s.commit()
+    try:
+        found = understand(body.text, body.today, settings.anthropic_api_key, settings.understand_model)
+    except Unavailable as exc:
+        log.warning(f"understand unavailable: {exc}")
+        raise HTTPException(status_code=503, detail="ai_unavailable")
+    return {**found, "trace_id": get_trace_id()}
 
 
 # --------------------------------------------------------------------------- #

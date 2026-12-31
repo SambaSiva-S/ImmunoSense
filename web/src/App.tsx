@@ -5,6 +5,7 @@ import { DragonflyWait } from "./components/DragonflyWait";
 import { Auth } from "./screens/Auth";
 import { NewPassword } from "./screens/NewPassword";
 import { CheckIn } from "./screens/CheckIn";
+import { TellMe } from "./screens/TellMe";
 import { Reflection } from "./screens/Reflection";
 import { Inspector } from "./screens/Inspector";
 import { History } from "./screens/History";
@@ -14,7 +15,7 @@ import { Biomarker } from "./screens/Biomarker";
 import { api } from "./lib/api";
 import type { ReportOut } from "./lib/types";
 
-type View = "checkin" | "reflection" | "skipped" | "inspector" | "history" | "settings" | "onboarding" | "biomarker";
+type View = "checkin" | "tell" | "saved" | "reflection" | "skipped" | "inspector" | "history" | "settings" | "onboarding" | "biomarker";
 
 export function App() {
   const [session, setSession] = useState<Session | null>(null);
@@ -96,7 +97,21 @@ export function App() {
           greetingName={name}
           onReflection={(r) => { setReport(r); setView("reflection"); }}
           onSkip={() => setView("skipped")}
+          onTell={() => setView("tell")}
         />
+      )}
+      {view === "tell" && (
+        <TellMe
+          onBack={() => setView("checkin")}
+          onSaved={(r) => { setReport(r); setView(r ? "reflection" : "saved"); }}
+        />
+      )}
+      {view === "saved" && (
+        <div className="phone center-card">
+          <h1>Saved</h1>
+          <p className="sub" style={{ marginBottom: 22 }}>We couldn't reflect on it just now, but your words and entries are safe.</p>
+          <div className="actions"><button className="btn-primary" onClick={() => setView("checkin")}>Done</button></div>
+        </div>
       )}
       {view === "reflection" && report && (
         <Reflection report={report} onBack={() => setView("checkin")} />

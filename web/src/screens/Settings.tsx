@@ -6,6 +6,11 @@ import { signOut } from "../lib/signOut";
 
 const CONSENTS: { key: string; label: string; help: string }[] = [
   {
+    key: "ai_understanding",
+    label: "Understand my words",
+    help: "When you use Just tell me, send your words to Claude, an AI service made by Anthropic, to suggest entries. You check them before anything is saved.",
+  },
+  {
     key: "tfm_ai_processing",
     label: "AI-written explanations",
     help: "Let an AI compose the plain-language 'what's behind this' notes. Turn off to keep explanations strictly rule-based.",

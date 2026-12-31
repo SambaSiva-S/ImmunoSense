@@ -1,5 +1,5 @@
 import { forgetLogin, supabase } from "./supabase";
-import type { DebugView, LogAck, MealLogIn, ReportOut, SymptomLogIn } from "./types";
+import type { DebugView, LogAck, MealLogIn, ReportOut, SymptomLogIn, Understood } from "./types";
 
 const BASE = import.meta.env.VITE_API_BASE_URL as string;
 
@@ -59,6 +59,9 @@ export const api = {
 
   logMeal: (body: MealLogIn) =>
     request<LogAck>("/v1/log/meal", { method: "POST", body: JSON.stringify(body) }),
+
+  understand: (text: string, today: string) =>
+    request<Understood>("/v1/understand", { method: "POST", body: JSON.stringify({ text, today }) }),
 
   photoUploadUrl: (content_type = "image/jpeg") =>
     request<{ photo_id: string; upload_url: string; storage_key: string }>("/v1/photo", {

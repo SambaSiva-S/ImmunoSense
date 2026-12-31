@@ -1,0 +1,26 @@
+name: Check the AI
+
+# Asks the real AI about made-up messages. Started by a person from the Actions tab,
+# before changing the prompt or the model in server/ai. Costs about a cent.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Secret is set
+        run: test -n "$ANTHROPIC_API_KEY" || (echo "Add the ANTHROPIC_API_KEY secret first." && exit 1)
+      - run: pip install -r requirements.txt
+      - run: python -m server.ai.check_examples

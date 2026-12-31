@@ -27,7 +27,7 @@ from fastapi.responses import JSONResponse
 from starlette.middleware.base import BaseHTTPMiddleware
 
 # Endpoints that get the tighter "heavy" limit (expensive or security-sensitive).
-_HEAVY_PATHS = ("/v1/evaluate", "/v1/log/flare", "/v1/me/consent")
+_HEAVY_PATHS = ("/v1/evaluate", "/v1/log/flare", "/v1/me/consent", "/v1/understand")
 
 
 class SecurityHeadersMiddleware(BaseHTTPMiddleware):

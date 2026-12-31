@@ -40,10 +40,23 @@ export interface SymptomLogIn {
   joint_pain?: number | null;
   brain_fog_severity?: number | null;
   gi_distress?: number | null;
+  skin_severity?: number | null;
   sleep_severity?: number | null;
   energy_severity?: number | null;
   wellness_severity?: number | null;
   free_text?: string | null;
+}
+
+/** What the AI suggests from someone's words (server/ai/understand.py). Nothing is saved yet. */
+export interface Understood {
+  help: "none" | "urgent" | "self_harm";
+  symptoms: {
+    field: "fatigue" | "joint_pain" | "brain_fog_severity" | "gi_distress" | "skin_severity"
+      | "sleep_severity" | "energy_severity" | "wellness_severity";
+    label: string; words: string; level: number | null; day: "today" | "other";
+  }[];
+  meals: { description: string; words: string; blamed: boolean; day: "today" | "other" }[];
+  labs: { test: "crp" | "esr"; label: string; value: number; words: string; date: string | null }[];
 }
 
 export interface MealLogIn {

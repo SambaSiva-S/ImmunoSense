@@ -58,6 +58,11 @@ class Settings:
     # API runs without an API key and tests are deterministic.
     use_claude_tfm: bool = os.environ.get("USE_CLAUDE_TFM", "0") == "1"
 
+    # Understands what people say (server/ai/understand.py). Off until a key is set.
+    # Separate from USE_CLAUDE_TFM, and each person must also agree first.
+    anthropic_api_key: str = field(default=os.environ.get("ANTHROPIC_API_KEY", ""), repr=False)
+    understand_model: str = os.environ.get("UNDERSTAND_MODEL", "claude-haiku-5-5")
+
     # Disease default for new users without a profile disease set.
     default_disease: str = os.environ.get("DEFAULT_DISEASE", "SLE")
 
