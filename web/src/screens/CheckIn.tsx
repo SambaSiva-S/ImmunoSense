@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { DragonflyWait } from "../components/DragonflyWait";
 import { api, ApiError } from "../lib/api";
 import type { ReportOut } from "../lib/types";
 
@@ -153,6 +154,7 @@ export function CheckIn({
       <h1>How are you<br />feeling today?</h1>
       <p className="sub">A quick check-in — answer what feels relevant, skip the rest.</p>
 
+      {busy && <div className="wait-over"><DragonflyWait text="Reflecting on today…" /></div>}
       {error && <div className="err" style={{ marginTop: 18 }}>{error}</div>}
 
       <div className="dots">

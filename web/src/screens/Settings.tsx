@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { DragonflyWait } from "../components/DragonflyWait";
 import { api, ApiError } from "../lib/api";
 import { SignedInDevices } from "../components/SignedInDevices";
 import { signOut } from "../lib/signOut";
@@ -105,7 +106,7 @@ export function Settings({ onBack, email }: { onBack: () => void; email: string 
       {error && <div className="err" style={{ marginTop: 14 }}>{error}</div>}
 
       {loading ? (
-        <div className="loading"><div className="spinner" />Loading…</div>
+        <DragonflyWait text="Opening your settings…" />
       ) : (
         <>
           <div style={{ marginTop: 16 }}>
