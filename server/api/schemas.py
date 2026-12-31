@@ -32,6 +32,11 @@ class SymptomLogIn(BaseModel):
     free_text: Optional[str] = Field(None, max_length=2000)
 
 
+class UnderstandIn(BaseModel):
+    text: str = Field(min_length=1, max_length=2000)
+    today: Optional[str] = Field(None, max_length=10)  # "YYYY-MM-DD" where the person is
+
+
 class MealLogIn(BaseModel):
     source: str = Field("text", max_length=24)  # text | voice | photo | tap
     description: str = Field(max_length=2000)

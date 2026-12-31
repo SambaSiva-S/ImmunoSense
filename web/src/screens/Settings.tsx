@@ -6,6 +6,11 @@ import { signOut } from "../lib/signOut";
 
 const CONSENTS: { key: string; label: string; help: string }[] = [
   {
+    key: "ai_understanding",
+    label: "Hear and understand me",
+    help: "When you use Just tell me, your recording and words go to AI models run by DeepInfra, through Hugging Face, to suggest entries. We don't keep the recording. You check the entries before anything is saved.",
+  },
+  {
     key: "tfm_ai_processing",
     label: "AI-written explanations",
     help: "Let an AI compose the plain-language 'what's behind this' notes. Turn off to keep explanations strictly rule-based.",

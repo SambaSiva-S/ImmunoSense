@@ -12,6 +12,8 @@ from dataclasses import dataclass, field
 
 from sqlalchemy import make_url
 
+from server.ai.service import AI, MODEL, SPEECH_MODEL, URL
+
 
 @dataclass
 class Settings:
@@ -57,6 +59,14 @@ class Settings:
     # TFM — whether to call the live ClaudeTFM. Default off (MockTFM) so the
     # API runs without an API key and tests are deterministic.
     use_claude_tfm: bool = os.environ.get("USE_CLAUDE_TFM", "0") == "1"
+
+    # Hears and understands what people say (server/ai). Off until a token is set, and
+    # each person must also agree first. The token needs only "Make calls to Inference
+    # Providers", so it is separate from HF_TOKEN, which can read our models.
+    ai_token: str = field(default=os.environ.get("HF_AI_TOKEN", ""), repr=False)
+    ai_url: str = os.environ.get("AI_URL", URL)
+    ai_model: str = os.environ.get("AI_MODEL", MODEL)
+    ai_speech_model: str = os.environ.get("AI_SPEECH_MODEL", SPEECH_MODEL)
 
     # Disease default for new users without a profile disease set.
     default_disease: str = os.environ.get("DEFAULT_DISEASE", "SLE")
@@ -106,6 +116,10 @@ class Settings:
             wrong.append("APP_DATABASE_URL must use the immunosense_app login")
         if wrong:
             raise RuntimeError("Not starting, unsafe settings: " + "; ".join(wrong))
+
+    @property
+    def ai(self) -> AI:
+        return AI(self.ai_token, self.ai_url, self.ai_model, self.ai_speech_model)
 
     def cors_origin_list(self) -> list[str]:
         return [o.strip() for o in self.cors_origins.split(",") if o.strip()]

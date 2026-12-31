@@ -17,11 +17,12 @@ const SYMPTOMS: { key: string; label: string; lowLabel: string; highLabel: strin
 
 export function CheckIn({
   onReflection,
-  onSkip,
+  onSkip, onTell,
   greetingName,
 }: {
   onReflection: (r: ReportOut) => void;
   onSkip: () => void;
+  onTell: () => void;
   greetingName: string;
 }) {
   // Each symptom is optional; null = not answered. Default the first to a mid value.
@@ -153,6 +154,7 @@ export function CheckIn({
       </div>
       <h1>How are you<br />feeling today?</h1>
       <p className="sub">A quick check-in — answer what feels relevant, skip the rest.</p>
+      <button className="tell-link" onClick={onTell}><b>Rather just tell me?</b> Speak or type, and I'll fill this in.</button>
 
       {busy && <div className="wait-over"><DragonflyWait text="Reflecting on today…" /></div>}
       {error && <div className="err" style={{ marginTop: 18 }}>{error}</div>}

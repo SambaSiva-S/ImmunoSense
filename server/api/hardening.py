@@ -27,7 +27,7 @@ from fastapi.responses import JSONResponse
 from starlette.middleware.base import BaseHTTPMiddleware
 
 # Endpoints that get the tighter "heavy" limit (expensive or security-sensitive).
-_HEAVY_PATHS = ("/v1/evaluate", "/v1/log/flare", "/v1/me/consent")
+_HEAVY_PATHS = ("/v1/evaluate", "/v1/log/flare", "/v1/me/consent", "/v1/understand", "/v1/transcribe")
 
 
 class SecurityHeadersMiddleware(BaseHTTPMiddleware):
@@ -53,7 +53,10 @@ class SecurityHeadersMiddleware(BaseHTTPMiddleware):
 
 
 class BodyLimitMiddleware:
-    """Refuses very large requests. Photos go straight to storage, so 64 KB is plenty."""
+    """Refuses very large requests. Photos go straight to storage, so 64 KB is plenty,
+    except for a recording of up to two minutes."""
+
+    LARGER = {"/v1/transcribe": 5 * 512 * 1024}
 
     def __init__(self, app, max_bytes: int = 64 * 1024):
         self.app, self.max_bytes = app, max_bytes
@@ -61,6 +64,7 @@ class BodyLimitMiddleware:
     async def __call__(self, scope, receive, send):
         if scope["type"] != "http":
             return await self.app(scope, receive, send)
+        max_bytes = self.LARGER.get(scope["path"], self.max_bytes)
         # Read it here, so a missing or false Content-Length can't get around the limit.
         body, more = b"", True
         while more:
@@ -69,7 +73,7 @@ class BodyLimitMiddleware:
                 return
             body += message.get("body", b"")
             more = message.get("more_body", False)
-            if len(body) > self.max_bytes:
+            if len(body) > max_bytes:
                 return await JSONResponse({"error": "too_large", "detail": "That is too long to save."},
                                           status_code=413)(scope, receive, send)
         sent = False

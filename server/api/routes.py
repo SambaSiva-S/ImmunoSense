@@ -14,6 +14,8 @@ from datetime import datetime, timezone
 from fastapi import APIRouter, Depends, Header, HTTPException, Request
 from sqlalchemy import select
 
+from server.ai.service import SOUNDS, Unavailable, hear
+from server.ai.understand import understand
 from server.api.auth import get_current_user_id
 from server.api.deps import get_service, get_session_factory, get_settings_dep
 from server.api.schemas import (
@@ -27,6 +29,7 @@ from server.api.schemas import (
     ProfileIn,
     ReportOut,
     SymptomLogIn,
+    UnderstandIn,
     report_to_out,
 )
 from server.api.tracelog import get_trace_id, log
@@ -135,6 +138,58 @@ def log_biomarker(body: BiomarkerLogIn, user_id: str = Depends(get_current_user_
         _audit(s, user_id, "write", "health.biomarker_readings")
         s.commit()
     return LogAck(log_id=str(reading_id), bucket_id=bucket_id, trace_id=get_trace_id())
+
+
+# --------------------------------------------------------------------------- #
+# Just tell me: hear a recording, then suggest entries. Neither saves anything.
+# --------------------------------------------------------------------------- #
+def _may_use_ai(sf, user_id: str, settings, what: str) -> None:
+    """Stops here unless this person agreed and the AI is switched on."""
+    with user_session(sf, user_id) as s:
+        agreed = s.execute(select(Consent.granted).where(Consent.user_id == user_id)
+                           .where(Consent.consent_type == "ai_understanding")).scalar()
+        if not agreed:
+            raise HTTPException(status_code=403, detail="ai_consent_needed")
+        if not settings.ai.token:
+            raise HTTPException(status_code=503, detail="ai_off")
+        _audit(s, user_id, "ai", what)
+        s.commit()
+
+
+def _ai_unavailable(what: str, exc: Unavailable) -> HTTPException:
+    log.warning(f"{what} unavailable: {exc}")
+    return HTTPException(status_code=503, detail="ai_unavailable")
+
+
+async def _recording(request: Request) -> bytes:
+    return await request.body()
+
+
+@router.post("/transcribe")
+def transcribe(request: Request, user_id: str = Depends(get_current_user_id), sound: bytes = Depends(_recording),
+               sf=Depends(get_session_factory), settings=Depends(get_settings_dep)):
+    """Turns a short recording into words, for the person to check. The recording is not kept."""
+    kind = request.headers.get("content-type", "").split(";")[0].strip().lower()
+    if kind not in SOUNDS:
+        raise HTTPException(status_code=415, detail="Not a recording we can use.")
+    if not sound:
+        raise HTTPException(status_code=422, detail="The recording is empty.")
+    _may_use_ai(sf, user_id, settings, "ai.transcribe")
+    try:
+        return {"text": hear(settings.ai, sound, kind)[:2000], "trace_id": get_trace_id()}
+    except Unavailable as exc:
+        raise _ai_unavailable("transcribe", exc)
+
+
+@router.post("/understand")
+def understand_words(body: UnderstandIn, user_id: str = Depends(get_current_user_id),
+                     sf=Depends(get_session_factory), settings=Depends(get_settings_dep)):
+    """Suggests entries for what the person said."""
+    _may_use_ai(sf, user_id, settings, "ai.understand")
+    try:
+        return {**understand(body.text, body.today, settings.ai), "trace_id": get_trace_id()}
+    except Unavailable as exc:
+        raise _ai_unavailable("understand", exc)
 
 
 # --------------------------------------------------------------------------- #

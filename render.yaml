@@ -24,6 +24,8 @@ services:
       # CORS_ORIGINS            (your web app URL; comma-separate multiple)
       # ENABLE_DEBUG_ENDPOINT   (0 in production)
       # DEV_AUTH                (0 in production)
+      # HF_AI_TOKEN             (hears and understands what people say; off when missing.
+      #                          Only the "Make calls to Inference Providers" permission)
       # HF_MODEL_REPO           (siverse/immunosense-models)
       # HF_TOKEN                (Hugging Face token with READ access to that repo)
 
