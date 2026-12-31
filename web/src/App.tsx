@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import type { Session } from "@supabase/supabase-js";
 import { arrivedByLink, savedSession, supabase } from "./lib/supabase";
+import { DragonflyWait } from "./components/DragonflyWait";
 import { Auth } from "./screens/Auth";
 import { NewPassword } from "./screens/NewPassword";
 import { CheckIn } from "./screens/CheckIn";
@@ -57,10 +58,7 @@ export function App() {
   if (!ready) {
     return (
       <div className="app">
-        <div className="phone loading">
-          <div className="spinner" />
-          Warming up…
-        </div>
+        <div className="phone"><DragonflyWait text="Warming up…" /></div>
       </div>
     );
   }

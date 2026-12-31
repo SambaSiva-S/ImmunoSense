@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { DragonflyWait } from "../components/DragonflyWait";
 import { api, ApiError } from "../lib/api";
 import { confidenceLabel, type ReportOut } from "../lib/types";
 
@@ -31,7 +32,7 @@ export function History({ onBack }: { onBack: () => void }) {
     return (
       <div className="phone">
         <Header onBack={onBack} />
-        <div className="loading"><div className="spinner" />Gathering your history…</div>
+        <DragonflyWait text="Gathering your history…" />
       </div>
     );
   }
