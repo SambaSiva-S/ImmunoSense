@@ -100,18 +100,21 @@ Tested controls link to `server/tests/test_security.py`.
 - Password guessing happens at Supabase, before requests reach us, so Supabase's own limits handle it.
 - Next: decoy records, then a read-only switch that a person turns on.
 
-## AI that understands what people say
+## AI that hears and understands what people say
 
-`POST /v1/understand` sends one message to Claude and gets suggested entries back.
+`POST /v1/transcribe` turns a recording into words. `POST /v1/understand` turns words into
+suggested entries. Both use open models through our Hugging Face account (`server/ai/service.py`).
 
-- Off until `ANTHROPIC_API_KEY` is set, and off for each person until they agree (`ai_understanding`).
-- We send the words and the date. No name, email, id, condition or history. People can still name themselves in their own words.
-- It only suggests. The person checks every entry, and the ordinary log endpoints save it.
+- Off until `HF_AI_TOKEN` is set, and off for each person until they agree (`ai_understanding`).
+- **Who hears it:** Hugging Face passes the request on, and DeepInfra (US) runs the models. Hugging Face says it doesn't store requests, and DeepInfra says it doesn't store them or train on them. The company is pinned in the model name. Changing it means changing the words people agree to in `TellMe.tsx` and `Settings.tsx`.
+- We send the recording or the words, and the date. No name, email, id, condition or history. People can still name themselves in their own words.
+- We never store the recording.
+- The AI only suggests. The person checks every entry, and the ordinary log endpoints save it.
 - Each suggestion must quote the person's own words, or it is dropped. Strengths and lab values are never made up.
 - What people say can't give it orders: it has no tools, and it can only answer in a fixed form.
 - Logs hold the kind of error, never the words.
-- By default Anthropic deletes API messages within 30 days and does not train on them. Before real people use it, decide on a zero-retention or HIPAA-ready agreement, and name Anthropic in the privacy policy.
-- Before changing the prompt or the model, run "Check the AI" in GitHub Actions.
+- Before real people use it: get a data agreement that covers health data, or run a private copy of the models (set `AI_URL`), and name the companies in the privacy policy.
+- Before changing the prompt or a model, run "Check the AI" in GitHub Actions.
 
 ## Changing passwords and keys
 
@@ -123,7 +126,7 @@ command. Use letters and numbers only, because other characters break database a
 | Database owner password | Supabase > Database settings | Render `DATABASE_URL`, GitHub environment `production` |
 | App database password | Supabase SQL editor (`ALTER ROLE immunosense_app ...`) | Render `APP_DATABASE_URL` |
 | Supabase secret key | Supabase > API keys | Render `SUPABASE_SERVICE_ROLE_KEY` |
-| Claude API key | Claude Console > API keys | Render `ANTHROPIC_API_KEY`, GitHub secret `ANTHROPIC_API_KEY` |
+| Hugging Face AI token | Hugging Face > Settings > Access Tokens | Render `HF_AI_TOKEN`, GitHub secret `HF_AI_TOKEN` |
 | Text encryption key | make a new one; move the current one to `IMMUNOSENSE_PHI_KEY_OLD` | Render `IMMUNOSENSE_PHI_KEY` |
 
 Turn encryption on in this order: run "Update database" (apply), then add the key.

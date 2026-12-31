@@ -60,6 +60,9 @@ export const api = {
   logMeal: (body: MealLogIn) =>
     request<LogAck>("/v1/log/meal", { method: "POST", body: JSON.stringify(body) }),
 
+  transcribe: (sound: Blob) =>
+    request<{ text: string }>("/v1/transcribe", { method: "POST", body: sound, headers: { "Content-Type": sound.type } }),
+
   understand: (text: string, today: string) =>
     request<Understood>("/v1/understand", { method: "POST", body: JSON.stringify({ text, today }) }),
 

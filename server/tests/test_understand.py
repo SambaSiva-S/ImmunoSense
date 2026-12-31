@@ -13,6 +13,7 @@ from sqlalchemy.pool import StaticPool
 
 from server.ai import understand as ai
 from server.ai.check_examples import judge
+from server.ai.service import AI, MODEL, SPEECH_MODEL, Unavailable
 from server.api.app import create_app
 from server.api.config import Settings
 from server.db.base import Base
@@ -31,16 +32,28 @@ def symptom(words, level=None, level_words=None, field="joint_pain", day="today"
     return {"field": field, "words": words, "level": level, "level_words": level_words, "day": day}
 
 
-class FakeAI:
-    def __init__(self, reply, stop="end_turn"):
-        self.reply, self.stop, self.asked = reply, stop, []
-        self.messages = self
+KEY = AI("key")
 
-    def create(self, **kw):
-        self.asked.append(kw)
+
+class FakeAI:
+    """Stands in for Hugging Face. Remembers what it was sent."""
+
+    def __init__(self, monkeypatch, reply, stop="stop", status=200):
+        self.reply, self.stop, self.status, self.asked = reply, stop, status, []
+        monkeypatch.setattr("server.ai.service.httpx.post", self.post)
+
+    def post(self, url, **kw):
+        self.asked.append((url, kw))
         if isinstance(self.reply, Exception):
             raise self.reply
-        return NS(stop_reason=self.stop, content=[NS(type="thinking"), NS(type="text", text=json.dumps(self.reply))])
+        if url.endswith("/audio/transcriptions"):
+            body = {"text": self.reply}
+        else:
+            body = {"choices": [{"finish_reason": self.stop, "message": {"content": json.dumps(self.reply)}}]}
+        return NS(status_code=self.status, json=lambda: body, text=SAID)
+
+    def sent(self):
+        return json.loads(self.asked[0][1]["json"]["messages"][1]["content"])
 
 
 # ------------------------------------------------------------ only what was said
@@ -90,27 +103,42 @@ def test_curly_quotes_and_other_languages_still_match():
 
 # ------------------------------------------------------------ talking to the AI
 
-def test_sends_only_the_words_and_the_date():
-    fake = FakeAI(answer())
-    ai.understand(SAID, None, "key", client=fake)
-    sent = json.loads(fake.asked[0]["messages"][0]["content"])
-    assert set(sent) == {"today", "said"} and sent["said"] == SAID
+def test_sends_only_the_words_and_the_date(monkeypatch):
+    fake = FakeAI(monkeypatch, answer())
+    ai.understand(SAID, None, KEY)
+    assert set(fake.sent()) == {"today", "said"} and fake.sent()["said"] == SAID
 
 
-def test_wrong_phone_clock_is_ignored():
-    fake = FakeAI(answer())
-    ai.understand("x", "1999-01-01", "key", client=fake)
-    assert "1999" not in fake.asked[0]["messages"][0]["content"]
+def test_one_company_is_named_for_both_models():
+    """People agree to that company, so a request must never go to another one."""
+    from pathlib import Path
+    assert MODEL.endswith(":deepinfra") and SPEECH_MODEL.endswith(":deepinfra")
+    web = Path(__file__).parents[2] / "web/src/screens"
+    for screen in ("TellMe.tsx", "Settings.tsx"):
+        assert "DeepInfra" in (web / screen).read_text(encoding="utf-8")
 
 
-@pytest.mark.parametrize("fake", [FakeAI(RuntimeError(SAID)), FakeAI({"help": "none"}), FakeAI(answer(), stop="refusal"), FakeAI(answer(), stop="max_tokens")])
-def test_problems_are_reported_without_the_words(fake):
-    with pytest.raises(ai.Unavailable) as e:
-        ai.understand(SAID, None, "key", client=fake)
+def test_wrong_phone_clock_is_ignored(monkeypatch):
+    fake = FakeAI(monkeypatch, answer())
+    ai.understand("x", "1999-01-01", KEY)
+    assert "1999" not in fake.sent()["today"]
+
+
+@pytest.mark.parametrize("reply,kw", [
+    (RuntimeError(SAID), {}), ({"help": "none"}, {}), (SAID, {}), (answer(), {"stop": "length"}),
+    (answer(), {"status": 402}), (answer(symptoms=[{"field": "joint_pain"}]), {})])
+def test_problems_are_reported_without_the_words(monkeypatch, reply, kw):
+    FakeAI(monkeypatch, reply, **kw)
+    with pytest.raises(Unavailable) as e:
+        ai.understand(SAID, None, KEY)
     assert "shrimp" not in str(e.value) and e.value.__cause__ is None
 
 
-# ------------------------------------------------------------ the endpoint
+def test_an_unknown_kind_of_help_is_not_passed_on():
+    assert ai.keep_what_was_said(answer(help="<b>x</b>"), SAID, TODAY)["help"] == "none"
+
+
+# ------------------------------------------------------------ the endpoints
 
 @pytest.fixture
 def make(monkeypatch):
@@ -118,9 +146,8 @@ def make(monkeypatch):
         engine = create_engine("sqlite://", poolclass=StaticPool, connect_args={"check_same_thread": False})
         Base.metadata.create_all(engine)
         sf = sessionmaker(bind=engine, expire_on_commit=False, future=True)
-        fake = FakeAI(reply if reply is not None else answer())
-        monkeypatch.setattr("anthropic.Anthropic", lambda **kw: fake)
-        client = TestClient(create_app(sf, Settings(dev_auth=True, anthropic_api_key=key)), raise_server_exceptions=False)
+        fake = FakeAI(monkeypatch, reply if reply is not None else answer())
+        client = TestClient(create_app(sf, Settings(dev_auth=True, ai_token=key)), raise_server_exceptions=False)
         return client, fake, sf
     return build
 
@@ -182,6 +209,48 @@ def test_long_messages_and_strangers_are_refused(make):
     assert client.post("/v1/understand", json={"text": "x" * 2001}, headers=ME).status_code == 422
     assert client.post("/v1/understand", json={"text": SAID}).status_code == 401
     assert not fake.asked
+
+
+# ------------------------------------------------------------ recordings
+
+def speak(client, sound=b"sound" * 300, kind="audio/webm;codecs=opus", who=ME):
+    return client.post("/v1/transcribe", content=sound, headers={**who, "Content-Type": kind})
+
+
+def test_a_recording_becomes_words_and_is_not_kept(make):
+    client, fake, sf = make(" My knees hurt ")
+    agree(client)
+    assert speak(client).json()["text"] == "My knees hurt"
+    name, sound, kind = fake.asked[0][1]["files"]["file"]
+    assert (name, kind, fake.asked[0][1]["data"]) == ("speech.webm", "audio/webm", {"model": SPEECH_MODEL})
+    with sf() as s:
+        assert s.scalar(select(func.count()).select_from(SymptomLog)) == 0
+
+
+def test_iphone_recordings_work_too(make):
+    client, fake, _ = make("hello")
+    agree(client)
+    assert speak(client, kind="audio/mp4").status_code == 200
+    assert fake.asked[0][1]["files"]["file"][0] == "speech.m4a"
+
+
+def test_nobody_is_heard_without_consent(make):
+    client, fake, _ = make("hello")
+    assert speak(client).status_code == 403
+    assert speak(client, who={}).status_code == 401
+    assert not fake.asked
+
+
+def test_only_short_recordings(make):
+    client, fake, _ = make("hello")
+    agree(client)
+    assert speak(client, sound=b"x" * (2 * 1024 * 1024)).status_code == 200
+    assert speak(client, sound=b"x" * (3 * 1024 * 1024)).status_code == 413
+    assert speak(client, sound=b"").status_code == 422
+    assert speak(client, kind="text/html").status_code == 415
+    # Everything else keeps the small limit.
+    assert client.post("/v1/log/meal", content=b"x" * 70_000, headers=ME).status_code == 413
+    assert len(fake.asked) == 1
 
 
 # ------------------------------------------------------------ the check that uses the real AI

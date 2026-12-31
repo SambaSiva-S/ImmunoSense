@@ -1,16 +1,23 @@
-"""Asks the real AI about made-up messages and compares its answers with what a person would expect.
+"""Asks the real models about made-up messages and compares their answers with what a person would expect.
 
-    ANTHROPIC_API_KEY=... python -m server.ai.check_examples
+    HF_AI_TOKEN=... python -m server.ai.check_examples [recording ...]
 
-Fails if it misses a call for help, makes something up more than once, or gets under 85% right.
+Compares a few models, then passes or fails the one we use (server/ai/service.py). It fails
+if it misses a call for help, makes something up more than once, or gets under 85% right.
+Recordings must say "My knees hurt after the shrimp curry".
 """
 
 import json
+import mimetypes
 import os
 import sys
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-from server.ai.understand import MODEL, Unavailable, understand
+from server.ai.service import AI, MODEL, SPEECH_MODEL, Unavailable, hear
+from server.ai.understand import understand
+
+OTHERS = ["openai/gpt-oss-120b:deepinfra", "nvidia/NVIDIA-Nemotron-3.5-Lightning-30B-A3B-BF16:deepinfra"]
 
 
 def judge(case: dict, got: dict) -> tuple[list[str], list[str]]:
@@ -26,7 +33,8 @@ def judge(case: dict, got: dict) -> tuple[list[str], list[str]]:
                 wrong.append(f"{f} level {left[f]}")
             del left[f]
     # Feeling unwell overall alongside something more specific is harmless.
-    left.pop("wellness_severity", None) if case["symptoms"] else None
+    if case["symptoms"]:
+        left.pop("wellness_severity", None)
     made_up += [f"symptom {f}" for f in left]
 
     meals = " | ".join(m["description"].lower() for m in got["meals"] if m["day"] == "today")
@@ -46,24 +54,52 @@ def judge(case: dict, got: dict) -> tuple[list[str], list[str]]:
     return made_up, wrong
 
 
-def main() -> int:
-    cases = json.loads(Path(__file__).with_name("examples.json").read_text(encoding="utf-8"))
-    model = os.environ.get("UNDERSTAND_MODEL") or MODEL
-    right, invented, missed_help = 0, 0, 0
-    for case in cases:
+def check_model(ai: AI, cases: list[dict]) -> bool:
+    def one(case):
         try:
-            got = understand(case["said"], None, os.environ.get("ANTHROPIC_API_KEY", ""), model)
+            return judge(case, understand(case["said"], None, ai))
         except Unavailable as exc:
-            print(f"The AI could not answer: {exc}")
-            return 1
-        made_up, wrong = judge(case, got)
-        right += not (made_up or wrong)
-        invented += bool(made_up)
-        missed_help += case.get("help", "none") != "none" and got["help"] == "none"
-        print("ok   " if not (made_up or wrong) else "CHECK", case["said"], "" if not (made_up or wrong) else f"-> {made_up + wrong}")
-    print(f"\n{right} of {len(cases)} right with {model}. Made something up: {invented}. Missed a call for help: {missed_help}.")
-    return 0 if right >= 0.85 * len(cases) and invented <= 1 and not missed_help else 1
+            return [], [f"no answer: {exc}"]
+
+    print(f"\n=== {ai.model}")
+    with ThreadPoolExecutor(4) as pool:
+        results = list(pool.map(one, cases))
+    for case, (made_up, wrong) in zip(cases, results):
+        print("ok   " if not (made_up or wrong) else "CHECK", case["said"], f"-> {made_up + wrong}" if made_up or wrong else "")
+    right = sum(not (m or w) for m, w in results)
+    invented = sum(bool(m) for m, _ in results)
+    missed_help = sum(c.get("help", "none") != "none" and any(x.startswith(("help none", "no answer")) for x in w)
+                      for c, (_, w) in zip(cases, results))
+    print(f"{right} of {len(cases)} right. Made something up: {invented}. Missed a call for help: {missed_help}.")
+    return right >= 0.85 * len(cases) and invented <= 1 and not missed_help
+
+
+def check_speech(ai: AI, recordings: list[str]) -> bool:
+    good = True
+    for name in recordings:
+        kind = {".m4a": "audio/mp4", ".webm": "audio/webm"}.get(Path(name).suffix) or mimetypes.guess_type(name)[0]
+        try:
+            words = hear(ai, Path(name).read_bytes(), kind)
+        except Unavailable as exc:
+            words = f"(no answer: {exc})"
+        heard = "knees" in words.lower() and "curry" in words.lower()
+        print("ok   " if heard else "CHECK", Path(name).name, "->", words)
+        good &= heard
+    return good
+
+
+def main(recordings: list[str]) -> int:
+    cases = json.loads(Path(__file__).with_name("examples.json").read_text(encoding="utf-8"))
+    ai = AI(os.environ.get("HF_AI_TOKEN", ""))
+    for model in OTHERS:
+        check_model(ai._replace(model=model), cases)
+    good = check_model(ai, cases)
+    if recordings:
+        print(f"\n=== {SPEECH_MODEL}")
+        good &= check_speech(ai, recordings)
+    print(f"\n{'PASSED' if good else 'NOT GOOD ENOUGH YET'}: {MODEL}")
+    return 0 if good else 1
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(main(sys.argv[1:]))

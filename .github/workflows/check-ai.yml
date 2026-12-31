@@ -1,7 +1,7 @@
 name: Check the AI
 
-# Asks the real AI about made-up messages. Started by a person from the Actions tab,
-# before changing the prompt or the model in server/ai. Costs about a cent.
+# Asks the real models about made-up messages and recordings. Started by a person from
+# the Actions tab, before changing the prompt or a model in server/ai. Costs about a cent.
 on:
   workflow_dispatch:
 
@@ -11,9 +11,9 @@ permissions:
 jobs:
   check:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     env:
-      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+      HF_AI_TOKEN: ${{ secrets.HF_AI_TOKEN }}
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
@@ -21,6 +21,12 @@ jobs:
           python-version: "3.12"
           cache: pip
       - name: Secret is set
-        run: test -n "$ANTHROPIC_API_KEY" || (echo "Add the ANTHROPIC_API_KEY secret first." && exit 1)
+        run: test -n "$HF_AI_TOKEN" || (echo "Add the HF_AI_TOKEN secret first." && exit 1)
       - run: pip install -r requirements.txt
-      - run: python -m server.ai.check_examples
+      - name: Make recordings like a phone's
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq espeak-ng ffmpeg
+          espeak-ng -v en-us -s 140 -w speech.wav "My knees hurt after the shrimp curry."
+          ffmpeg -v error -i speech.wav -c:a libopus -b:a 24k android.webm
+          ffmpeg -v error -i speech.wav -c:a aac -b:a 64k iphone.m4a
+      - run: python -m server.ai.check_examples android.webm iphone.m4a

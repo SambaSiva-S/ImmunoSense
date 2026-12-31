@@ -145,7 +145,11 @@ input.field:focus { outline: none; border-color: var(--sage); }
 /* Just tell me (screens/TellMe.tsx) */
 .tell-link { display: block; width: 100%; margin-top: 18px; padding: 14px 16px; text-align: left; font: inherit; font-size: 14.5px; color: var(--ink); background: var(--sage-wash); border: 1.5px solid var(--sage); border-radius: 16px; cursor: pointer; }
 .tell-link b { display: block; font-weight: 600; }
-textarea.tell { height: 190px; margin: 20px 0 16px; font-size: 16px; }
+.mic { display: flex; align-items: center; justify-content: center; gap: 10px; width: 100%; min-height: 68px; margin-top: 20px; font: inherit; font-size: 17px; font-weight: 600; color: #fff; background: var(--sage-deep); border: 0; border-radius: 20px; cursor: pointer; }
+.mic.on { background: #a3522a; font-variant-numeric: tabular-nums; animation: listening 2s ease-in-out infinite; }
+@keyframes listening { 50% { box-shadow: 0 0 0 9px rgba(163, 82, 42, .18); } }
+@media (prefers-reduced-motion: reduce) { .mic.on { animation: none; } }
+textarea.tell { height: 160px; margin: 14px 0 16px; font-size: 16px; }
 .btn-primary.wide { width: 100%; margin-top: 6px; }
 .btn-primary:disabled { opacity: .5; cursor: default; }
 .plain { margin: 16px 0 20px 18px; font-size: 14.5px; } .plain li { margin-top: 8px; }

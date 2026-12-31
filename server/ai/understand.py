@@ -1,8 +1,7 @@
 """Turns what someone said into suggested entries for the agents, by meaning.
 
-Claude reads the words and suggests; the person checks every entry before it is
-saved. Nothing here saves anything. Speech becomes text before it gets here,
-because Claude does not take audio.
+An open model reads the words and suggests; the person checks every entry before it
+is saved. Nothing here saves anything. Speech becomes text first (server/ai/service.py).
 
 We don't trust the answer on its own. Each suggestion must quote the person's own
 words, and is dropped if those words aren't in what they said. A strength or a lab
@@ -18,8 +17,7 @@ import json
 import re
 from datetime import date, datetime, timedelta, timezone
 
-MODEL = "claude-haiku-5-5"
-MAX_TEXT = 2000
+from server.ai.service import AI, Unavailable, ask
 
 SYMPTOMS = {
     "fatigue": "Tiredness",
@@ -86,30 +84,12 @@ SCHEMA = _object({
 })
 
 
-class Unavailable(Exception):
-    """The AI service can't be used right now. The message never holds what was said."""
-
-
-def understand(said: str, today: str | None, api_key: str, model: str = MODEL, client=None) -> dict:
+def understand(said: str, today: str | None, ai: AI) -> dict:
     """Suggested entries for one message. Raises Unavailable if the AI can't answer."""
-    if not api_key and client is None:
-        raise Unavailable("not switched on")
     day = _today(today)
+    answer = ask(ai, PROMPT, json.dumps({"today": day.isoformat(), "said": said}, ensure_ascii=False), SCHEMA)
     try:
-        if client is None:
-            import anthropic
-            client = anthropic.Anthropic(api_key=api_key, timeout=25, max_retries=1)
-        answer = client.messages.create(
-            model=model, max_tokens=4000, system=PROMPT,
-            messages=[{"role": "user", "content": json.dumps({"today": day.isoformat(), "said": said}, ensure_ascii=False)}],
-            output_config={"effort": "low", "format": {"type": "json_schema", "schema": SCHEMA}},
-        )
-        if answer.stop_reason != "end_turn":
-            raise Unavailable(f"stopped: {answer.stop_reason}")
-        raw = json.loads(next(b.text for b in answer.content if b.type == "text"))
-        return keep_what_was_said(raw, said, day)
-    except Unavailable:
-        raise
+        return keep_what_was_said(json.loads(answer), said, day)
     except Exception as exc:  # noqa: BLE001 - only the kind of error, never its text
         raise Unavailable(type(exc).__name__) from None
 
@@ -162,7 +142,7 @@ def keep_what_was_said(raw: dict, said: str, today: date) -> dict:
         labs.append({"test": x["test"], "label": label, "value": x["value"], "words": x["words"].strip(),
                      "date": _past_date(x["date"], today)})
 
-    return {"help": raw["help"], "symptoms": list(symptoms.values())[:12], "meals": meals[:8], "labs": labs[:4]}
+    return {"help": raw["help"] if raw["help"] in ("urgent", "self_harm") else "none", "symptoms": list(symptoms.values())[:12], "meals": meals[:8], "labs": labs[:4]}
 
 
 def _past_date(value: str | None, today: date) -> str | None:

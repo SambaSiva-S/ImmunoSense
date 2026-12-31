@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { DragonflyWait } from "../components/DragonflyWait";
 import { api, ApiError } from "../lib/api";
+import { canRecord, LONGEST, record, type Recording } from "../lib/recorder";
 import type { ReportOut, SymptomLogIn, Understood } from "../lib/types";
 
 // Say or type how today went. The AI suggests entries, the person checks them, and only
@@ -9,11 +10,12 @@ import type { ReportOut, SymptomLogIn, Understood } from "../lib/types";
 const LEVELS = ["None", "Mild", "Medium", "Strong", "Severe"];
 const today = () => new Date().toLocaleDateString("en-CA"); // YYYY-MM-DD where the person is
 const PROBLEM: Record<string, string> = {
-  ai_off: "Understanding your words isn't switched on yet. You can still save them.",
+  ai_off: "This isn't switched on yet. You can still type and save your words.",
+  not_heard: "I couldn't make out the recording just now. Please try again, or type instead.",
   ai_unavailable: "I couldn't work that out just now. You can try again, or just save your words.",
 };
 
-type Step = "write" | "ask" | "thinking" | "check" | "saving" | "kept";
+type Step = "write" | "ask" | "hearing" | "thinking" | "check" | "saving" | "kept";
 
 export function TellMe({ onSaved, onBack }: { onSaved: (r: ReportOut | null) => void; onBack: () => void }) {
   const [step, setStep] = useState<Step>("write");
@@ -21,11 +23,64 @@ export function TellMe({ onSaved, onBack }: { onSaved: (r: ReportOut | null) => 
   const [agreed, setAgreed] = useState<boolean | null>(null);
   const [found, setFound] = useState<Understood | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
+  const [recording, setRecording] = useState<Recording | null>(null);
+  const [seconds, setSeconds] = useState(0);
+  const mic = useRef<Recording | null>(null);
   const saved = useRef(new Set<string>()); // so trying again never saves the same thing twice
 
   useEffect(() => {
     api.me().then((m) => setAgreed(!!m.consents.ai_understanding)).catch(() => {});
   }, []);
+
+  // The microphone never stays on after leaving this screen.
+  const here = useRef(true);
+  useEffect(() => {
+    here.current = true;
+    return () => { here.current = false; mic.current?.cancel(); };
+  }, []);
+
+  useEffect(() => {
+    if (!recording) return;
+    const started = Date.now();
+    setSeconds(0);
+    const t = setInterval(() => {
+      const s = Math.floor((Date.now() - started) / 1000);
+      setSeconds(s);
+      if (s >= LONGEST) finishSpeaking();
+    }, 250);
+    return () => clearInterval(t);
+  }, [recording]);
+
+  async function startSpeaking() {
+    setProblem(null);
+    if (agreed === false) return setStep("ask");
+    try {
+      const r = await record();
+      if (!here.current) return r.cancel(); // left while the browser was asking
+      mic.current = r;
+      setRecording(r);
+    } catch {
+      setProblem("I can't use the microphone. You can allow it in your browser's settings, or use the microphone on your keyboard.");
+    }
+  }
+
+  async function finishSpeaking() {
+    const r = mic.current;
+    if (!r) return;
+    mic.current = null;
+    setRecording(null);
+    setStep("hearing");
+    try {
+      const { text: heard } = await api.transcribe(await r.stop());
+      if (heard) setText((t) => [t.trim(), heard].filter(Boolean).join(" ").slice(0, 2000));
+      else setProblem("I didn't hear any words. Please try again, a little closer to the phone.");
+    } catch (e) {
+      const why = e instanceof ApiError ? e.message : "";
+      if (why === "ai_consent_needed") return setStep("ask");
+      setProblem(PROBLEM[why === "ai_unavailable" ? "not_heard" : why] ?? "That didn't reach us. Please try again, or type instead.");
+    }
+    setStep("write");
+  }
 
   async function understand() {
     setProblem(null);
@@ -46,7 +101,8 @@ export function TellMe({ onSaved, onBack }: { onSaved: (r: ReportOut | null) => 
     try {
       await api.setConsent("ai_understanding", true);
       setAgreed(true);
-      await understand();
+      if (text.trim()) await understand();
+      else setStep("write"); // they were about to speak
     } catch {
       setProblem("We can't connect right now. Please try again in a moment.");
       setStep("write");
@@ -80,8 +136,8 @@ export function TellMe({ onSaved, onBack }: { onSaved: (r: ReportOut | null) => 
     onSaved(await api.evaluate().catch(() => null));
   }
 
-  if (step === "thinking" || step === "saving")
-    return <div className="phone"><DragonflyWait text={step === "thinking" ? "Working out what you mean…" : "Saving…"} /></div>;
+  if (step === "hearing" || step === "thinking" || step === "saving")
+    return <div className="phone"><DragonflyWait key={step} text={{ hearing: "Writing down what you said…", thinking: "Working out what you mean…", saving: "Saving…" }[step]} /></div>;
 
   const locked = saved.current.size > 0; // part of it is saved already, so the words can't change
 
@@ -96,29 +152,43 @@ export function TellMe({ onSaved, onBack }: { onSaved: (r: ReportOut | null) => 
       {step === "write" && (
         <>
           <h1>How did today go?</h1>
-          <p className="sub">Say it your own way. To speak, tap the microphone on your keyboard.</p>
-          <textarea className="tell" aria-label="How did today go?" value={text} maxLength={2000} autoFocus readOnly={locked}
+          <p className="sub">Say it your own way, in any language. {canRecord() ? "Speak or type." : "To speak, use the microphone on your keyboard."}</p>
+          {canRecord() && !locked && (
+            <button className={recording ? "mic on" : "mic"} onClick={recording ? finishSpeaking : startSpeaking}>
+              <svg width="26" height="26" viewBox="0 0 24 24" aria-hidden="true">
+                {recording ? <rect x="6" y="6" width="12" height="12" rx="2.5" fill="currentColor" /> : (
+                  <g fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">
+                    <rect x="9" y="3" width="6" height="11" rx="3" fill="currentColor" /><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3" />
+                  </g>
+                )}
+              </svg>
+              {recording ? <span>I'm done · {Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, "0")}</span> : text.trim() ? "Say more" : "Tap to speak"}
+            </button>
+          )}
+          <textarea className="tell" aria-label="How did today go?" value={text} maxLength={2000} readOnly={locked || !!recording}
             placeholder="My knuckles felt like broken glass this morning, but I still made it to lunch with Ana. Had the shrimp curry…"
             onChange={(e) => setText(e.target.value)} />
-          <button className="btn-primary wide" disabled={!text.trim() || locked} onClick={() => (agreed === false ? setStep("ask") : understand())}>
+          <button className="btn-primary wide" disabled={!text.trim() || locked || !!recording} onClick={() => (agreed === false ? setStep("ask") : understand())}>
             Understand this
           </button>
-          <button className="skip-today" disabled={!text.trim()} onClick={() => save(null)}>Just save my words</button>
+          <button className="skip-today" disabled={!text.trim() || !!recording} onClick={() => save(null)}>Just save my words</button>
         </>
       )}
 
       {step === "ask" && (
         <>
-          <h1>May an AI read this?</h1>
-          <p className="sub">To understand what you mean, we send your words to Claude, an AI service made by Anthropic.</p>
+          <h1>May an AI help with this?</h1>
+          <p className="sub">To hear and understand you, we send your recording and words to AI models run by DeepInfra, a US company, through Hugging Face.</p>
           <ul className="plain">
-            <li>We send only what you wrote and today's date. Not your name, email or history.</li>
+            <li>We send only what you say or write, and today's date. Not your name, email or history.</li>
+            <li>We don't keep the recording. DeepInfra says it doesn't store what we send.</li>
             <li>Leave out names or anything you'd rather not share.</li>
             <li>You check everything before it is saved.</li>
             <li>You can turn this off in Settings.</li>
           </ul>
           <button className="btn-primary wide" onClick={agree}>Yes, use the AI</button>
-          <button className="skip-today" onClick={() => save(null)}>No, just save my words</button>
+          {text.trim() ? <button className="skip-today" onClick={() => save(null)}>No, just save my words</button>
+            : <button className="skip-today" onClick={() => setStep("write")}>No, I'll type instead</button>}
         </>
       )}
 
